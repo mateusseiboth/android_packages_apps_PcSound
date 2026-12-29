@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.lineageos.pcsound.core.InputDevice
 import org.lineageos.pcsound.core.InputKinds
+import org.lineageos.pcsound.core.MicGainKeys
+import org.lineageos.pcsound.core.MicGains
 import org.lineageos.pcsound.core.MuteLevel
 import org.lineageos.pcsound.core.OutputGroup
 import org.lineageos.pcsound.core.OutputKey
@@ -46,9 +48,15 @@ data class AppRow(val app: AppPlayer, val level: MuteLevel, val output: OutputKe
 
 /**
  * A microphone the person can pick. [isCallsOnly]: a Bluetooth headset's microphone, which carries sound in calls
- * and meetings only.
+ * and meetings only. [gainDb]: its sensitivity, null for an input that has none (Bluetooth, HDMI).
  */
-data class InputChoiceRow(val device: InputDevice, val label: String, val isCallsOnly: Boolean, val isSelected: Boolean)
+data class InputChoiceRow(
+    val device: InputDevice,
+    val label: String,
+    val isCallsOnly: Boolean,
+    val isSelected: Boolean,
+    val gainDb: Int?,
+)
 
 /** The media volume (the PC's single volume, config_single_volume). */
 data class MediaVolume(val value: Int, val max: Int)
@@ -62,6 +70,12 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
 
     private val meter = InputLevelMeter()
     private val pickedInput = MutableStateFlow<RememberedInput?>(null)
+    private val gains = MutableStateFlow(MicGains())
+    // Slider moves come faster than they need saving: only the latest waiting one is kept.
+    private val gainChanges = MutableSharedFlow<Pair<RememberedInput, Int>>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     private val isTestingState = MutableStateFlow(false)
     private val levels = MutableStateFlow<Map<String, MuteLevel>>(emptyMap())
     private val appOutputs = MutableStateFlow<Map<String, OutputKey>>(emptyMap())
@@ -82,7 +96,7 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
 
     /** The microphones, with the picked one (or none: Android's choice) marked. */
     val inputs: StateFlow<List<InputChoiceRow>> =
-        combine(deviceChanges.map { InputEngine.findInputs(audioManager) }, pickedInput) { devices, picked ->
+        combine(deviceChanges.map { InputEngine.findInputs(audioManager) }, pickedInput, gains) { devices, picked, levels ->
             val selected = picked?.findConnected(devices)
             devices.map { device ->
                 InputChoiceRow(
@@ -90,6 +104,7 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
                     label = OutputLabels.buildInputName(application, device.key.type, device.name),
                     isCallsOnly = InputKinds.isCallsOnly(device.key.type),
                     isSelected = device == selected,
+                    gainDb = MicGainKeys.findKey(device.key)?.let { levels.findGain(device) },
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
@@ -132,6 +147,10 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     init {
         viewModelScope.launch(Dispatchers.IO) { appOutputs.value = client.readOutputs() }
         viewModelScope.launch(Dispatchers.IO) { pickedInput.value = client.readInput() }
+        viewModelScope.launch(Dispatchers.IO) { gains.value = client.readGains() }
+        viewModelScope.launch(Dispatchers.IO) {
+            gainChanges.collect { (input, db) -> client.setGain(input, db) }
+        }
         viewModelScope.launch(Dispatchers.IO) { apps.collect { loadLevels(it) } }
         viewModelScope.launch(Dispatchers.IO) {
             volumeChanges.collect { (app, percent) -> players.saveVolume(app, percent) }
@@ -158,6 +177,13 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun toggleInputTest() = isTestingState.update { !it }
+
+    /** Sets a microphone's sensitivity, in dB; it applies at once, also to a recording already running. */
+    fun setInputGain(row: InputChoiceRow, db: Int) {
+        val input = RememberedInput(row.device.key, row.device.name)
+        gains.update { it.withGain(input, db) }
+        gainChanges.tryEmit(input to db)
+    }
 
     fun setMediaVolume(value: Int) = audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
 

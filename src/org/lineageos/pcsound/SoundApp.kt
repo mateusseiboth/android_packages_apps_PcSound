@@ -12,6 +12,7 @@ class SoundApp : Application() {
     lateinit var store: AppOutputStore
     lateinit var engine: RoutingEngine
     lateinit var inputStore: InputStore
+    lateinit var gainStore: MicGainStore
     lateinit var inputEngine: InputEngine
 
     /** False until onCreate ran: the provider is published before it, and a call may come in that early. */
@@ -26,7 +27,8 @@ class SoundApp : Application() {
         engine = RoutingEngine(this, store)
         engine.start()
         inputStore = InputStore(this)
-        inputEngine = InputEngine(this, inputStore, Looper.getMainLooper())
+        gainStore = MicGainStore(this)
+        inputEngine = InputEngine(this, inputStore, gainStore, Looper.getMainLooper())
         inputEngine.start()
     }
 }

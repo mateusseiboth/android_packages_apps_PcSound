@@ -7,10 +7,12 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemProperties
 import android.util.Log
 import org.lineageos.pcsound.core.InputDevice
 import org.lineageos.pcsound.core.InputKinds
 import org.lineageos.pcsound.core.InputPlanner
+import org.lineageos.pcsound.core.MicGainKeys
 import org.lineageos.pcsound.core.OutputKey
 
 /**
@@ -22,8 +24,16 @@ import org.lineageos.pcsound.core.OutputKey
  *
  * Android's own choice (no pick) clears only the preferences this engine set: nothing is touched on a PC where no
  * one picked a microphone.
+ *
+ * It also writes the sensitivity of the connected microphones to [GAIN_PROPERTY] for the audio HAL
+ * (alsa::InputGain), with their current addresses, at boot and whenever an input comes or goes or a gain changes.
  */
-class InputEngine(context: Context, private val store: InputStore, looper: Looper) {
+class InputEngine(
+    context: Context,
+    private val store: InputStore,
+    private val gainStore: MicGainStore,
+    looper: Looper,
+) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(looper)
     private var applied: Map<Int, OutputKey> = emptyMap()
@@ -38,7 +48,17 @@ class InputEngine(context: Context, private val store: InputStore, looper: Loope
         handler.post(apply)
     }
 
-    private val apply = Runnable { applyPlan(InputPlanner.plan(resolveDevice())) }
+    private val apply = Runnable {
+        applyPlan(InputPlanner.plan(resolveDevice()))
+        applyGains()
+    }
+
+    private fun applyGains() {
+        val value = MicGainKeys.buildValue(findInputs(audioManager), gainStore.read())
+        if (SystemProperties.get(GAIN_PROPERTY) == value) return
+        SystemProperties.set(GAIN_PROPERTY, value)
+        Log.i(TAG, "Microphone sensitivity: $value")
+    }
 
     private fun resolveDevice(): OutputKey? {
         val remembered = store.read() ?: return null
@@ -66,6 +86,7 @@ class InputEngine(context: Context, private val store: InputStore, looper: Loope
 
     companion object {
         private const val TAG = "PcSound"
+        private const val GAIN_PROPERTY = "sys.pc.audio.mic_gain"
 
         /** Inputs a person can pick, with the names the panel shows. */
         fun findInputs(audioManager: AudioManager): List<InputDevice> =

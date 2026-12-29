@@ -86,6 +86,19 @@ The level meter records with `MIC` from the selected microphone (`AudioRecord.se
 and shows the peak of each 50 ms from -60 dB to full scale. It records only while Test is on, so Android's
 microphone indicator shows only then. PcSound runs as the system uid, which holds `RECORD_AUDIO`.
 
+**Sensitivity.** Each microphone that the sound card or the USB module records (built-in, headset jack, USB
+microphones and webcams) has a slider under its row, -12 to +24 dB in steps of 1, 0 (unchanged) by default. The gain
+is kept per microphone in `mic-gains.txt` (system user, device protected storage), with the microphone's name so a
+USB microphone keeps it under another card number, and applies to every recording from it whether it is the picked
+one or not. `InputEngine` writes the gains of the connected microphones to `sys.pc.audio.mic_gain` at boot and
+whenever an input comes or goes or a gain changes, as "key:dB" pairs named the way the audio HAL sees the
+microphone: "mic" (built-in), "headset" (the sound card's jack), "usb<card>_<device>" (from the address
+"card=2;device=0"). The audio HAL (hardware/interfaces `feature-mic-gain`, `alsa::InputGain`) applies it in
+software as the last stage of a recording, after the #514 level control and the studio mic, with a peak limiter for
+any gain over 0 dB so the sound never clips, and reads the property on every buffer, so a change is heard at once.
+The codecs' own gain controls are left alone: they differ on every sound card and pc-audio.sh already sets them to
+Linux's levels. Bluetooth and HDMI inputs have no sensitivity (they do not go through that path).
+
 **Per-app microphone: not done.** The audio policy has no render mix for capture (`AudioMix` refuses
 `ROUTE_FLAG_RENDER` for recorders) and no uid affinity for inputs. The only way is a loopback injection: a recorders
 mix matching the app's uid makes its capture read a remote submix, and PcSound records the chosen microphone and
@@ -150,5 +163,8 @@ audio policy behavior in frameworks/av). To verify on a device:
    preferred devices for capture presets, and `dumpsys media.audio_policy` shows the recording on it. Unplug it:
    the built-in one records; plug it back: it is used again. Restart: the pick is still there. Test microphone moves
    the bar when speaking.
+7. Sensitivity: move a microphone's slider during a recording; the level changes at once, without a click.
+   `getprop sys.pc.audio.mic_gain` shows it, and `logcat -s AHAL_InputGain` says the sensitivity when the recording
+   starts and the range and limiter when it stops. At +24 dB, shouting does not clip.
 
 Logcat tag `PcSound`.

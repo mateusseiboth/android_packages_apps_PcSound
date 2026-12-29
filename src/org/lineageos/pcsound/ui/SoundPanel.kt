@@ -48,12 +48,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import org.lineageos.pcsound.AppRow
 import org.lineageos.pcsound.InputChoiceRow
 import org.lineageos.pcsound.OutputChoice
 import org.lineageos.pcsound.R
 import org.lineageos.pcsound.SoundPanelViewModel
 import org.lineageos.pcsound.SystemOutput
+import org.lineageos.pcsound.core.MicGains
 import org.lineageos.pcsound.core.MuteLevel
 import org.lineageos.pcsound.core.OutputGroup
 import org.lineageos.pcsound.core.OutputKey
@@ -154,7 +156,7 @@ private fun InputSection(viewModel: SoundPanelViewModel) {
         isSelected = isDefault,
         onSelect = { viewModel.selectInput(null) },
     )
-    inputs.forEach { row -> InputRow(row) { viewModel.selectInput(row) } }
+    inputs.forEach { row -> InputRow(row, viewModel) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = viewModel::toggleInputTest) {
             Text(stringResource(TEST_LABELS.getValue(isTesting)))
@@ -167,10 +169,31 @@ private fun InputSection(viewModel: SoundPanelViewModel) {
 }
 
 @Composable
-private fun InputRow(row: InputChoiceRow, onSelect: () -> Unit) {
+private fun InputRow(row: InputChoiceRow, viewModel: SoundPanelViewModel) {
     val note = stringResource(R.string.input_calls_only).takeIf { row.isCallsOnly }
-    ChoiceRow(findInputIcon(row.device.key.type), row.label, note, row.isSelected, onSelect)
+    ChoiceRow(findInputIcon(row.device.key.type), row.label, note, row.isSelected) { viewModel.selectInput(row) }
+    row.gainDb?.let { db -> GainRow(db) { viewModel.setInputGain(row, it) } }
 }
+
+// The microphone's sensitivity, under its row: -12 to +24 dB in steps of 1, 0 leaves it as it is.
+@Composable
+private fun GainRow(db: Int, onChange: (Int) -> Unit) {
+    Column(modifier = Modifier.padding(start = 48.dp)) {
+        Text(
+            stringResource(R.string.input_sensitivity, formatGain(db)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = db.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = MicGains.MIN_DB.toFloat()..MicGains.MAX_DB.toFloat(),
+            steps = MicGains.MAX_DB - MicGains.MIN_DB - 1,
+        )
+    }
+}
+
+private fun formatGain(db: Int): String = if (db > 0) "+$db dB" else "$db dB"
 
 @Composable
 private fun ChoiceRow(icon: ImageVector, label: String, note: String?, isSelected: Boolean, onSelect: () -> Unit) {

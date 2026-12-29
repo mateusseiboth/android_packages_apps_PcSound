@@ -21,6 +21,8 @@ import org.lineageos.pcsound.core.RememberedInput
  * Both answer with the caller's apps: packages[] and outputs[] ("type,address").
  *   get_input | set_input(input: "type<TAB>address<TAB>name", empty for Android's choice)
  * Both answer with the microphone picked for the whole device: input, or no key for Android's choice.
+ *   set_gain(input: "type<TAB>address<TAB>name", gain: dB)
+ * Answers like get_input, plus gain_inputs[] and gains[]: the sensitivity of each microphone that has one.
  */
 class AppOutputProvider : ContentProvider() {
     private val app get() = context!!.applicationContext as SoundApp
@@ -33,6 +35,7 @@ class AppOutputProvider : ContentProvider() {
     private val inputMethods: Map<String, (Bundle?) -> Unit> = mapOf(
         METHOD_GET_INPUT to { _ -> },
         METHOD_SET_INPUT to ::setInput,
+        METHOD_SET_GAIN to ::setGain,
     )
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -62,8 +65,18 @@ class AppOutputProvider : ContentProvider() {
         app.inputEngine.requestApply()
     }
 
+    // A microphone's sensitivity is kept for the whole device too: it belongs to the microphone.
+    private fun setGain(extras: Bundle?) {
+        val input = RememberedInput.parse(extras?.getString(KEY_INPUT).orEmpty()) ?: return
+        app.gainStore.setGain(input, extras?.getInt(KEY_GAIN) ?: 0)
+        app.inputEngine.requestApply()
+    }
+
     private fun buildInputState(): Bundle = Bundle().apply {
         app.inputStore.read()?.let { putString(KEY_INPUT, it.encode()) }
+        val gains = app.gainStore.read().gains
+        putStringArray(KEY_GAIN_INPUTS, gains.keys.map { it.encode() }.toTypedArray())
+        putIntArray(KEY_GAINS, gains.values.toIntArray())
     }
 
     private fun buildState(rules: AppOutputRules, userId: Int): Bundle {
@@ -92,5 +105,9 @@ class AppOutputProvider : ContentProvider() {
         const val METHOD_GET_INPUT = "get_input"
         const val METHOD_SET_INPUT = "set_input"
         const val KEY_INPUT = "input"
+        const val METHOD_SET_GAIN = "set_gain"
+        const val KEY_GAIN = "gain"
+        const val KEY_GAIN_INPUTS = "gain_inputs"
+        const val KEY_GAINS = "gains"
     }
 }

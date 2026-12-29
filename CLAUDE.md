@@ -10,6 +10,8 @@
   system output's group (`MixPlanner`). Nothing registered while there is no rule.
 - The microphone pick is AudioManager capture preset preferences, applied by `InputEngine` at boot and on every
   input change; a Bluetooth pick goes to VOICE_COMMUNICATION only. No per-app microphone (README says why).
+- Microphone sensitivity: PcSound only writes `sys.pc.audio.mic_gain`; the audio HAL (`alsa::InputGain`) applies
+  it. Keys must match the HAL's: "mic", "headset", "usb<card>_<device>" (`MicGainKeys`).
 - UI text: English in `res/values`, pt-BR in `res/values-pt`; what happened and what to do, no em dash, no
   technical words.
 - Commits: small, one topic, English, no AI attribution lines.

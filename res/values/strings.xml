@@ -15,6 +15,7 @@
     <string name="input_calls_only">Used in calls and meetings</string>
     <string name="input_test">Test microphone</string>
     <string name="input_test_stop">Stop test</string>
+    <string name="input_sensitivity">Sensitivity: %1$s</string>
     <string name="input_builtin">Built-in microphone</string>
     <string name="input_headset">Headset microphone</string>
     <string name="input_line">Line in</string>

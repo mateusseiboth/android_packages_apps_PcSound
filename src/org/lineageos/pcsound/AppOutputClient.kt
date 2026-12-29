@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import org.lineageos.pcsound.core.MicGains
 import org.lineageos.pcsound.core.OutputKey
 import org.lineageos.pcsound.core.RememberedInput
 
@@ -25,6 +26,24 @@ class AppOutputClient(private val resolver: ContentResolver) {
     fun setInput(input: RememberedInput?): RememberedInput? {
         val extras = Bundle().apply { putString(AppOutputProvider.KEY_INPUT, input?.encode().orEmpty()) }
         return parseInput(call(AppOutputProvider.METHOD_SET_INPUT, extras))
+    }
+
+    fun readGains(): MicGains = parseGains(call(AppOutputProvider.METHOD_GET_INPUT, Bundle.EMPTY))
+
+    fun setGain(input: RememberedInput, db: Int): MicGains {
+        val extras = Bundle().apply {
+            putString(AppOutputProvider.KEY_INPUT, input.encode())
+            putInt(AppOutputProvider.KEY_GAIN, db)
+        }
+        return parseGains(call(AppOutputProvider.METHOD_SET_GAIN, extras))
+    }
+
+    private fun parseGains(state: Bundle?): MicGains {
+        val inputs = state?.getStringArray(AppOutputProvider.KEY_GAIN_INPUTS) ?: return MicGains()
+        val gains = state.getIntArray(AppOutputProvider.KEY_GAINS) ?: return MicGains()
+        return MicGains(
+            inputs.zip(gains.toList()).mapNotNull { (text, db) -> RememberedInput.parse(text)?.let { it to db } }.toMap(),
+        )
     }
 
     private fun parseInput(state: Bundle?): RememberedInput? =
