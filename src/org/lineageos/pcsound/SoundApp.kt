@@ -1,0 +1,26 @@
+package org.lineageos.pcsound
+
+import android.app.Application
+import android.os.Process
+
+/**
+ * Persistent, in the system user: owns the routing engine that sends apps to their own output. The sound panel of
+ * every user reaches it through [AppOutputProvider].
+ */
+class SoundApp : Application() {
+    lateinit var store: AppOutputStore
+    lateinit var engine: RoutingEngine
+
+    /** False until onCreate ran: the provider is published before it, and a call may come in that early. */
+    val isReady: Boolean get() = ::engine.isInitialized
+
+    override fun onCreate() {
+        super.onCreate()
+        // One engine for the whole device: an audio policy is global, and the person's own process (user 10 and
+        // later with a headless system user) only shows the panel.
+        if (!Process.myUserHandle().isSystem) return
+        store = AppOutputStore(this)
+        engine = RoutingEngine(this, store)
+        engine.start()
+    }
+}

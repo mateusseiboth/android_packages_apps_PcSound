@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A small floating window that closes on a click outside it, like the quick settings panels. -->
+    <style name="Theme.PcSound.Panel" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowMinWidthMajor">420dp</item>
+        <item name="android:windowMinWidthMinor">420dp</item>
+    </style>
+</resources>

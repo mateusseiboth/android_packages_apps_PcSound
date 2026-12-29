@@ -1,0 +1,71 @@
+package org.lineageos.pcsound
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
+import android.os.Binder
+import android.os.Bundle
+import android.os.Process
+import android.os.UserHandle
+import org.lineageos.pcsound.core.AppOutputRules
+import org.lineageos.pcsound.core.AppRef
+import org.lineageos.pcsound.core.OutputKey
+
+/**
+ * The sound panel's view of the apps' outputs, for the panel of every user. One instance, in the system user's
+ * process (singleUser); only this app (the system app id, in any user) may call it, and each caller sees and
+ * changes the apps of its own user.
+ *   get_outputs | set_output(package, output: "type,address", empty for "same as the system")
+ * Both answer with the caller's apps: packages[] and outputs[] ("type,address").
+ */
+class AppOutputProvider : ContentProvider() {
+    private val app get() = context!!.applicationContext as SoundApp
+
+    private val methods: Map<String, (Int, Bundle?) -> AppOutputRules> = mapOf(
+        METHOD_GET_OUTPUTS to { _, _ -> app.store.read() },
+        METHOD_SET_OUTPUT to ::setOutput,
+    )
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        val callingUid = Binder.getCallingUid()
+        if (UserHandle.getAppId(callingUid) != Process.SYSTEM_UID || !app.isReady) return null
+        val userId = UserHandle.getUserId(callingUid)
+        val rules = methods[method]?.invoke(userId, extras) ?: return null
+        return buildState(rules, userId)
+    }
+
+    private fun setOutput(userId: Int, extras: Bundle?): AppOutputRules {
+        val packageName = extras?.getString(KEY_PACKAGE).orEmpty()
+        if (packageName.isEmpty()) return app.store.read()
+        val output = OutputKey.parse(extras?.getString(KEY_OUTPUT).orEmpty())
+        val rules = app.store.setOutput(AppRef(userId, packageName), output)
+        app.engine.requestRebuild()
+        return rules
+    }
+
+    private fun buildState(rules: AppOutputRules, userId: Int): Bundle {
+        val outputs = rules.forUser(userId)
+        return Bundle().apply {
+            putStringArray(KEY_PACKAGES, outputs.keys.toTypedArray())
+            putStringArray(KEY_OUTPUTS, outputs.values.map { it.encode() }.toTypedArray())
+        }
+    }
+
+    override fun onCreate() = true
+    override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+
+    companion object {
+        const val AUTHORITY = "org.lineageos.pcsound.outputs"
+        const val METHOD_GET_OUTPUTS = "get_outputs"
+        const val METHOD_SET_OUTPUT = "set_output"
+        const val KEY_PACKAGE = "package"
+        const val KEY_OUTPUT = "output"
+        const val KEY_PACKAGES = "packages"
+        const val KEY_OUTPUTS = "outputs"
+    }
+}

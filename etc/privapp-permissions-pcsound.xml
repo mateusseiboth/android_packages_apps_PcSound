@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PcSound (system_ext priv-app) runs as the system uid (sharedUserId android.uid.system), which holds
+     MODIFY_AUDIO_ROUTING, MODIFY_AUDIO_SETTINGS_PRIVILEGED and INTERACT_ACROSS_USERS already. Nothing to list;
+     the file keeps it on the same footing as the Pc apps. -->
+<permissions>
+    <privapp-permissions package="org.lineageos.pcsound">
+    </privapp-permissions>
+</permissions>

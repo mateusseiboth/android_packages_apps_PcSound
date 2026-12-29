@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sound</string>
+    <string name="tile_label">Sound</string>
+    <string name="settings_title">Sound output and app volume</string>
+    <string name="settings_summary">Choose where the sound plays and how loud each app is</string>
+
+    <string name="panel_title">Sound</string>
+    <string name="panel_volume">Volume</string>
+    <string name="panel_output">Output</string>
+    <string name="panel_apps">Apps</string>
+    <string name="panel_no_apps">No app is playing sound right now.</string>
+    <string name="panel_sound_settings">Sound settings</string>
+
+    <string name="app_mute">Mute or unmute %1$s</string>
+    <string name="app_output_label">Plays on: %1$s</string>
+    <string name="app_output_system">Same as the system</string>
+    <string name="app_output_missing">Not connected, plays with the system</string>
+
+    <string name="output_speakers">Speakers</string>
+    <string name="output_headphones">Headphones</string>
+    <string name="output_line">Line out</string>
+    <string name="output_display">Display</string>
+    <string name="output_usb">USB audio</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_other">Audio output</string>
+</resources>

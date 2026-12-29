@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Som</string>
+    <string name="tile_label">Som</string>
+    <string name="settings_title">Saída de áudio e volume por app</string>
+    <string name="settings_summary">Escolha onde o som toca e o volume de cada app</string>
+
+    <string name="panel_title">Som</string>
+    <string name="panel_volume">Volume</string>
+    <string name="panel_output">Saída</string>
+    <string name="panel_apps">Apps</string>
+    <string name="panel_no_apps">Nenhum app está tocando som agora.</string>
+    <string name="panel_sound_settings">Configurações de som</string>
+
+    <string name="app_mute">Silenciar ou ativar o som de %1$s</string>
+    <string name="app_output_label">Toca em: %1$s</string>
+    <string name="app_output_system">Igual ao sistema</string>
+    <string name="app_output_missing">Desconectado, toca com o sistema</string>
+
+    <string name="output_speakers">Alto-falantes</string>
+    <string name="output_headphones">Fones de ouvido</string>
+    <string name="output_line">Saída de linha</string>
+    <string name="output_display">Monitor</string>
+    <string name="output_usb">Áudio USB</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_other">Saída de áudio</string>
+</resources>

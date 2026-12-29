@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PcSound: where the sound goes and how loud each app plays.
+     Runs as the system uid: the system's outputs are only visible to MODIFY_AUDIO_ROUTING (MediaRouter2 system
+     routes), the per-app outputs are a dynamic audio policy, and the per-app volume is AudioService's hidden
+     setPcAppVolume. The routing engine stays running in the system user (persistent, direct boot aware) because
+     an audio policy lives as long as the process that registered it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lineageos.pcsound"
+    android:sharedUserId="android.uid.system">
+
+    <application
+        android:name=".SoundApp"
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_sound"
+        android:persistent="true"
+        android:directBootAware="true"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".SoundPanelActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.lineageos.pcsound.panel"
+            android:theme="@style/Theme.PcSound.Panel"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
+            <intent-filter>
+                <action android:name="org.lineageos.pcsound.action.SOUND_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Settings > Sound entry. -->
+        <activity-alias
+            android:name=".SettingsSoundPanelActivity"
+            android:exported="true"
+            android:targetActivity=".SoundPanelActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.sound" />
+            <meta-data
+                android:name="com.android.settings.title"
+                android:resource="@string/settings_title" />
+            <meta-data
+                android:name="com.android.settings.summary"
+                android:resource="@string/settings_summary" />
+        </activity-alias>
+
+        <service
+            android:name=".SoundTileService"
+            android:exported="true"
+            android:label="@string/tile_label"
+            android:icon="@drawable/ic_sound"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+
+        <!-- The apps' outputs, kept by the engine in the system user. One instance (singleUser) for the panel of
+             every user; only the system app id may call it (checked in the provider). -->
+        <provider
+            android:name=".AppOutputProvider"
+            android:authorities="org.lineageos.pcsound.outputs"
+            android:singleUser="true"
+            android:exported="true" />
+    </application>
+</manifest>
