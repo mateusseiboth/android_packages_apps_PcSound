@@ -115,9 +115,21 @@ it had (`core/MuteLevel.kt`).
 
 ### Linux apps
 
-Linux apps in containers play through PcWayland: one Android player per container, all owned by PcWayland's uid. So
-they show as one app, "Linux apps" (PcWayland's label), with one volume and one output for all containers, and the
-container's microphone (`android-mic`) records from the system microphone.
+Linux apps in containers play through PcWayland, all their Android players owned by PcWayland's uid. By default
+they show as one app, "Linux apps" (PcWayland's label), with one volume and one output for all of them.
+
+With PcWayland's per-app players on (`adb shell settings put secure pc_linux_audio_per_app 1`, off by default),
+each Linux app plays on an Android player of its own, and the panel shows each one as its own row: its name (with
+the container's when apps of more than one container play) and PcWayland's icon. `LinuxPlayers` reads them from
+PcWayland's `LinuxAudioProvider` (`content://org.lineageos.pcwayland.audio`, `get_players`, watched through its
+`/players` URI) and matches them to the playback list by `player_ids` against
+`AudioPlaybackConfiguration.getPlayerInterfaceId()`; those players are left out of the Android apps, so the
+"Linux apps" row only remains for sound that has no player of its own. A Linux row's volume and mute go to
+`set_volume` and its output to `set_output` ("type,address", empty for the system's): PcWayland applies them to
+that app's track (`AudioTrack.setVolume`, `setPreferredDevice`) and keeps them by container and app. Android's
+per-app level and PcSound's render mixes are per uid, so they cannot be used for one Linux app. A level or an
+output set earlier on the "Linux apps" row still applies to all of PcWayland's players under the per-app ones (the
+level multiplies; an explicit output of a Linux app wins over the render mix).
 
 For Linux to see every Android output and input as its own device (headphones, USB DAC, each monitor, each
 microphone), PcWayland does not need a routing API from PcSound. An app may route its own tracks: `AudioTrack` and
@@ -166,5 +178,7 @@ audio policy behavior in frameworks/av). To verify on a device:
 7. Sensitivity: move a microphone's slider during a recording; the level changes at once, without a click.
    `getprop sys.pc.audio.mic_gain` shows it, and `logcat -s AHAL_InputGain` says the sensitivity when the recording
    starts and the range and limiter when it stops. At +24 dB, shouting does not clip.
+8. Linux apps: with `pc_linux_audio_per_app` 1, play sound in two Linux apps; each has its own row, without a
+   "Linux apps" row. Their volume, mute and output apply only to that app. With 0, one "Linux apps" row as before.
 
 Logcat tag `PcSound`.

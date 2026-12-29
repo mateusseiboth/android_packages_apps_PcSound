@@ -249,10 +249,10 @@ private fun VolumeRow(
 
 @Composable
 private fun AppVolumeRow(row: AppRow, choices: List<OutputChoice>, viewModel: SoundPanelViewModel) {
-    val muteLabel = stringResource(R.string.app_mute, row.app.label)
+    val muteLabel = stringResource(R.string.app_mute, row.label)
     Column(modifier = Modifier.padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val image = remember(row.app.uid) { row.app.icon.asImageBitmap() }
+            val image = remember(row.id, row.icon) { row.icon.asImageBitmap() }
             IconButton(onClick = { viewModel.toggleAppMute(row) }) {
                 Box(contentAlignment = Alignment.Center) {
                     Image(image, contentDescription = muteLabel, modifier = Modifier.size(28.dp))
@@ -260,7 +260,7 @@ private fun AppVolumeRow(row: AppRow, choices: List<OutputChoice>, viewModel: So
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(row.app.label, style = MaterialTheme.typography.bodyLarge)
+                Text(row.label, style = MaterialTheme.typography.bodyLarge)
                 Slider(
                     value = row.level.percent.toFloat(),
                     onValueChange = { viewModel.setAppVolume(row, it.toInt()) },

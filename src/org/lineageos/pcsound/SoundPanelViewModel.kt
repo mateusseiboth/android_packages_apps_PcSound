@@ -5,9 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +45,24 @@ import org.lineageos.pcsound.core.RememberedInput
 /** A connected output an app can be sent to. */
 data class OutputChoice(val key: OutputKey, val name: String)
 
-/** An app's row: its volume and the output it was sent to (null: the system's output). */
-data class AppRow(val app: AppPlayer, val level: MuteLevel, val output: OutputKey?)
+/** Where a row's volume and output are saved. */
+interface RowTarget {
+    fun saveVolume(percent: Int)
+    fun saveOutput(output: OutputKey?)
+}
+
+/**
+ * A row of the Apps section, an Android app or a Linux app with a player of its own: its volume and the output it
+ * plays on (null: the system's output). [id] is "app:<package>" or "linux:<player key>".
+ */
+data class AppRow(
+    val id: String,
+    val label: String,
+    val icon: Bitmap,
+    val level: MuteLevel,
+    val output: OutputKey?,
+    val target: RowTarget,
+)
 
 /**
  * A microphone the person can pick. [isCallsOnly]: a Bluetooth headset's microphone, which carries sound in calls
@@ -79,7 +97,7 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     private val isTestingState = MutableStateFlow(false)
     private val levels = MutableStateFlow<Map<String, MuteLevel>>(emptyMap())
     private val appOutputs = MutableStateFlow<Map<String, OutputKey>>(emptyMap())
-    private val volumeChanges = MutableSharedFlow<Pair<AppPlayer, Int>>(
+    private val volumeChanges = MutableSharedFlow<Pair<RowTarget, Int>>(
         extraBufferCapacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
@@ -126,23 +144,40 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     val mediaVolume: StateFlow<MediaVolume> =
         observeMediaVolume().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), readMediaVolume())
 
+    private val linuxPlayers = LinuxPlayers(application)
+    private val linux = MutableStateFlow<List<LinuxPlayer>>(emptyList())
+    private val linuxIcon: Bitmap? by lazy { players.loadPackageIcon(PCWAYLAND_PACKAGE) }
+
+    private val configs: Flow<List<AudioPlaybackConfiguration>> =
+        players.observe().shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), replay = 1)
+
+    // The Linux apps whose own player is in the playback list. Their players are left out of the Android apps, so
+    // PcWayland's single "Linux apps" row stays only for the sound that has no player of its own (all of it while
+    // pc_linux_audio_per_app is off).
+    private val linuxShown: Flow<List<LinuxPlayer>> =
+        combine(configs, linux) { list, known ->
+            val active = list.mapTo(HashSet()) { it.playerInterfaceId }
+            known.filter { it.playerId != 0 && it.playerId in active }
+        }.distinctUntilChanged()
+
     private val apps: Flow<List<AppPlayer>> =
-        players.observe()
-            .scan(emptyList<AppPlayer>()) { shown, configs -> players.updateApps(shown, configs) }
+        combine(configs, linuxShown) { list, shown ->
+            val linuxIds = shown.mapTo(HashSet()) { it.playerId }
+            list.filter { it.playerInterfaceId !in linuxIds }
+        }
+            .scan(emptyList<AppPlayer>()) { shown, list -> players.updateApps(shown, list) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.IO)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), replay = 1)
 
     val rows: StateFlow<List<AppRow>> =
-        combine(apps, levels, appOutputs) { list, levelByPackage, outputByPackage ->
-            list.map { app ->
-                AppRow(
-                    app = app,
-                    level = levelByPackage[app.packageName] ?: MuteLevel(MuteLevel.MAX_PERCENT),
-                    output = outputByPackage[app.packageName],
-                )
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+        combine(apps, linuxShown, levels, appOutputs) { androidApps, linuxApps, levelById, outputByPackage ->
+            val androidRows = androidApps.map { buildAndroidRow(it, levelById, outputByPackage) }
+            val linuxRows = linuxApps.mapNotNull { buildLinuxRow(it, levelById, linuxApps) }
+            (androidRows + linuxRows).sortedBy { it.label.lowercase() }
+        }
+            .flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
     init {
         viewModelScope.launch(Dispatchers.IO) { appOutputs.value = client.readOutputs() }
@@ -152,21 +187,20 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
             gainChanges.collect { (input, db) -> client.setGain(input, db) }
         }
         viewModelScope.launch(Dispatchers.IO) { apps.collect { loadLevels(it) } }
+        viewModelScope.launch(Dispatchers.IO) { linuxPlayers.observe().collect { linux.value = it } }
         viewModelScope.launch(Dispatchers.IO) {
-            volumeChanges.collect { (app, percent) -> players.saveVolume(app, percent) }
+            volumeChanges.collect { (target, percent) -> target.saveVolume(percent) }
         }
     }
 
     fun selectOutput(output: SystemOutput) = systemOutputs.select(output.routeId)
 
-    fun setAppVolume(row: AppRow, percent: Int) = applyLevel(row.app, row.level.withPercent(percent))
+    fun setAppVolume(row: AppRow, percent: Int) = applyLevel(row, row.level.withPercent(percent))
 
-    fun toggleAppMute(row: AppRow) = applyLevel(row.app, row.level.toggled())
+    fun toggleAppMute(row: AppRow) = applyLevel(row, row.level.toggled())
 
     fun setAppOutput(row: AppRow, output: OutputKey?) {
-        viewModelScope.launch(Dispatchers.IO) {
-            appOutputs.value = client.setOutput(row.app.packageName, output)
-        }
+        viewModelScope.launch(Dispatchers.IO) { row.target.saveOutput(output) }
     }
 
     /** Picks a microphone for the whole device; null goes back to Android's choice. */
@@ -190,16 +224,70 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleMediaMute() =
         audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
 
-    private fun applyLevel(app: AppPlayer, level: MuteLevel) {
-        levels.update { it + (app.packageName to level) }
-        volumeChanges.tryEmit(app to level.percent)
+    private fun applyLevel(row: AppRow, level: MuteLevel) {
+        levels.update { it + (row.id to level) }
+        volumeChanges.tryEmit(row.target to level.percent)
     }
 
     private fun loadLevels(list: List<AppPlayer>) {
-        val missing = list.filter { it.packageName !in levels.value }
+        val missing = list.filter { androidId(it) !in levels.value }
         if (missing.isEmpty()) return
-        val loaded = missing.associate { it.packageName to MuteLevel(players.readVolume(it)) }
+        val loaded = missing.associate { androidId(it) to MuteLevel(players.readVolume(it)) }
         levels.update { loaded + it }
+    }
+
+    // An Android app: its volume is AudioService's per-app level, its output a render mix of PcSound's engine.
+    private fun buildAndroidRow(
+        app: AppPlayer,
+        levelById: Map<String, MuteLevel>,
+        outputByPackage: Map<String, OutputKey>,
+    ) = AppRow(
+        id = androidId(app),
+        label = app.label,
+        icon = app.icon,
+        level = levelById[androidId(app)] ?: MuteLevel(MuteLevel.MAX_PERCENT),
+        output = outputByPackage[app.packageName],
+        target = AndroidAppTarget(app),
+    )
+
+    // A Linux app with a player of its own: PcWayland keeps and applies its volume and output. The container's name
+    // is added when Linux apps of more than one container are playing.
+    private fun buildLinuxRow(
+        player: LinuxPlayer,
+        levelById: Map<String, MuteLevel>,
+        shown: List<LinuxPlayer>,
+    ): AppRow? {
+        val icon = linuxIcon ?: return null
+        val id = "linux:${player.key}"
+        val hasManyContainers = shown.mapTo(HashSet()) { it.container }.size > 1
+        return AppRow(
+            id = id,
+            label = if (hasManyContainers) "${player.name} (${player.container})" else player.name,
+            icon = icon,
+            level = levelById[id] ?: MuteLevel(player.volume),
+            output = player.output,
+            target = LinuxAppTarget(player.key),
+        )
+    }
+
+    private fun androidId(app: AppPlayer) = "app:${app.packageName}"
+
+    private inner class AndroidAppTarget(private val app: AppPlayer) : RowTarget {
+        override fun saveVolume(percent: Int) = players.saveVolume(app, percent)
+
+        override fun saveOutput(output: OutputKey?) {
+            appOutputs.value = client.setOutput(app.packageName, output)
+        }
+    }
+
+    private inner class LinuxAppTarget(private val key: String) : RowTarget {
+        override fun saveVolume(percent: Int) {
+            linux.value = linuxPlayers.setVolume(key, percent)
+        }
+
+        override fun saveOutput(output: OutputKey?) {
+            linux.value = linuxPlayers.setOutput(key, output)
+        }
     }
 
     private fun readMediaVolume(): MediaVolume {
@@ -253,5 +341,6 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
 
     private companion object {
         const val STOP_MS = 5_000L
+        const val PCWAYLAND_PACKAGE = "org.lineageos.pcwayland"
     }
 }

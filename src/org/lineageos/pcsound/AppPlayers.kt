@@ -95,6 +95,14 @@ class AppPlayers(private val context: Context) {
         }
     }
 
+    /** The icon of an installed package (PcWayland's, for the Linux apps' own rows), or null. */
+    fun loadPackageIcon(packageName: String): Bitmap? =
+        try {
+            drawIcon(context.packageManager.getApplicationIcon(packageName))
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
+
     private fun drawIcon(drawable: Drawable): Bitmap {
         val size = (ICON_DP * context.resources.displayMetrics.density).toInt()
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
