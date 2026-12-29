@@ -1,6 +1,7 @@
 package org.lineageos.pcsound
 
 import android.app.Application
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -179,7 +180,15 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
+    /** The Bluetooth speaker switch (#612). */
+    val speaker: StateFlow<SpeakerState> = BluetoothSpeaker.state
+
+    /** The PC's Bluetooth name, the one phones and computers list; null while Bluetooth has none. */
+    val bluetoothName: String?
+        get() = getApplication<Application>().getSystemService(BluetoothManager::class.java)?.adapter?.name
+
     init {
+        BluetoothSpeaker.refresh()
         viewModelScope.launch(Dispatchers.IO) { appOutputs.value = client.readOutputs() }
         viewModelScope.launch(Dispatchers.IO) { pickedInput.value = client.readInput() }
         viewModelScope.launch(Dispatchers.IO) { gains.value = client.readGains() }
@@ -194,6 +203,8 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectOutput(output: SystemOutput) = systemOutputs.select(output.routeId)
+
+    fun setSpeaker(on: Boolean) = BluetoothSpeaker.setOn(getApplication<Application>(), on)
 
     fun setAppVolume(row: AppRow, percent: Int) = applyLevel(row, row.level.withPercent(percent))
 

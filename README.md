@@ -9,6 +9,9 @@ A small panel that says where the sound goes and how loud each app is:
   its level.
 - **Apps**: every app that is playing, with its volume slider, a mute button (click the app's icon) and the output
   it plays on: "Same as the system" or one output of its own.
+- **Bluetooth speaker**: one switch that makes the PC a Bluetooth speaker. A phone, tablet or computer pairs with
+  it and plays its sound through the PC, with the track and previous, play or pause and next in a notification.
+  Also a **Bluetooth speaker** tile in quick settings. Off by default and after every restart.
 
 Open it from quick settings (the **Sound** tile, added with the tile editor), from **Settings > Sound > Sound output
 and app volume**, or with the intent `org.lineageos.pcsound.action.SOUND_PANEL` (what the status bar and the volume
@@ -153,6 +156,28 @@ one stream, such as the speaker and the headphones of one card, cannot play two 
 Bluetooth microphone needs the call link (`AudioManager.setCommunicationDevice`, which PcWayland can call while that
 source is open).
 
+### Bluetooth speaker
+
+Requested in device issue #612. The switch (panel or tile, `BluetoothSpeaker`) sets `sys.pc.bt.speaker` to 1 or 0,
+waits for the device's `pc-bt-speaker.rc` to apply it and restarts Bluetooth. The rc swaps A2DP source and AVRCP
+target for A2DP sink and AVRCP controller (`bluetooth.profile.*`) and gives the PC the class of device of a
+loudspeaker (36,4,20); off restores the values of device.mk. The stack reads those properties when its process
+starts, and the process is killed at every Bluetooth off, so a restart is enough. When it is turned on, the PC stays
+visible for 5 minutes; a device that paired once reconnects without that.
+
+The stack itself plays the sound: it decodes SBC or AAC (`btif_a2dp_sink`) and plays it through AAudio in the
+Bluetooth process (`btif_avrcp_audio_track`), on the system output picked above, at the media volume. It takes
+media focus (`A2dpSinkStreamHandler`), so a local player pauses. The AVRCP controller publishes a media session
+(`BluetoothMediaBrowserService`); `SpeakerNotifier` (system user's process, where that session lives) finds it and
+posts "Playing from <device>" for every user, with the session attached (the shade's media player) and previous,
+play or pause, next and Turn off.
+
+Why the role is swapped and not added: AOSP 17 runs source and sink together when both properties are true
+(`btif_av_src_sink_coexist_enabled`), but a device that is source and sink at once (a Linux laptop with PipeWire,
+another PC) could then connect in either direction. With the swap, every device that connects plays into the PC.
+While the mode is on, headphones and speakers paired to the PC do not play; they come back when it is turned off.
+Calls (HFP hands-free) are not part of the mode.
+
 ## SystemUI
 
 SystemUI is not changed here. The proposal for the status bar's sound icon and the volume dialog to open this panel is
@@ -180,5 +205,10 @@ audio policy behavior in frameworks/av). To verify on a device:
    starts and the range and limiter when it stops. At +24 dB, shouting does not clip.
 8. Linux apps: with `pc_linux_audio_per_app` 1, play sound in two Linux apps; each has its own row, without a
    "Linux apps" row. Their volume, mute and output apply only to that app. With 0, one "Linux apps" row as before.
+9. Bluetooth speaker: turn the switch on (the line under it says "Restarting Bluetooth" for a few seconds, then
+   what to do). `getprop bluetooth.profile.a2dp.sink.enabled` says true. Pair from an Android phone, an iPhone, and
+   a Windows, macOS or Linux laptop: each lists the PC as a speaker and plays through it; the notification shows
+   the device and the track, and its buttons work. Turn it off: Bluetooth restarts and headphones paired to the PC
+   play again. `adb logcat -s A2dpSinkService A2dpSinkStreamHandler BluetoothMediaBrowserService` on problems.
 
 Logcat tag `PcSound`.

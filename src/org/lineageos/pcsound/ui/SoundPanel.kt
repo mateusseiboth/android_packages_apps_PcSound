@@ -34,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +55,7 @@ import org.lineageos.pcsound.InputChoiceRow
 import org.lineageos.pcsound.OutputChoice
 import org.lineageos.pcsound.R
 import org.lineageos.pcsound.SoundPanelViewModel
+import org.lineageos.pcsound.SpeakerState
 import org.lineageos.pcsound.SystemOutput
 import org.lineageos.pcsound.core.MicGains
 import org.lineageos.pcsound.core.MuteLevel
@@ -135,6 +137,7 @@ fun SoundPanel(viewModel: SoundPanelViewModel, onOpenSettings: () -> Unit) {
             )
         }
         rows.forEach { row -> AppVolumeRow(row, choices, viewModel) }
+        SpeakerSection(viewModel)
         TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
             Text(stringResource(R.string.panel_sound_settings))
         }
@@ -166,6 +169,40 @@ private fun InputSection(viewModel: SoundPanelViewModel) {
             modifier = Modifier.weight(1f).height(6.dp),
         )
     }
+}
+
+// Bluetooth speaker mode (#612): one switch; the line under it says what to do on the phone or computer.
+@Composable
+private fun SpeakerSection(viewModel: SoundPanelViewModel) {
+    val speaker by viewModel.speaker.collectAsStateWithLifecycle()
+    val name = viewModel.bluetoothName ?: stringResource(R.string.speaker_this_pc)
+
+    SectionTitle(stringResource(R.string.speaker_section))
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Speaker, contentDescription = null)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(R.string.speaker_switch),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = speaker.isOn, onCheckedChange = viewModel::setSpeaker, enabled = !speaker.isBusy)
+    }
+    Text(
+        describeSpeaker(speaker, name),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun describeSpeaker(state: SpeakerState, name: String): String = when {
+    state.isBusy -> stringResource(R.string.speaker_busy)
+    state.isOn -> stringResource(R.string.speaker_summary_on, name)
+    else -> stringResource(R.string.speaker_summary_off)
 }
 
 @Composable

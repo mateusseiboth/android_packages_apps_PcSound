@@ -37,4 +37,23 @@
     <string name="output_usb">USB audio</string>
     <string name="output_bluetooth">Bluetooth</string>
     <string name="output_other">Audio output</string>
+
+    <!-- Bluetooth speaker mode (#612) -->
+    <string name="speaker_section">Bluetooth speaker</string>
+    <string name="speaker_switch">Use this PC as a Bluetooth speaker</string>
+    <string name="speaker_summary_off">Play the sound of a phone, tablet or computer on this PC.</string>
+    <string name="speaker_summary_on">On your phone or computer, open Bluetooth and pick %1$s. Headphones connected to this PC do not play while this is on.</string>
+    <string name="speaker_busy">Restarting Bluetooth…</string>
+    <string name="speaker_tile_label">Bluetooth speaker</string>
+    <string name="speaker_tile_subtitle">Play from your phone</string>
+    <string name="speaker_tile_busy">Starting…</string>
+    <string name="speaker_channel">Bluetooth speaker</string>
+    <string name="speaker_playing_from">Playing from %1$s</string>
+    <string name="speaker_unknown_device">a Bluetooth device</string>
+    <string name="speaker_previous">Previous</string>
+    <string name="speaker_play">Play</string>
+    <string name="speaker_pause">Pause</string>
+    <string name="speaker_next">Next</string>
+    <string name="speaker_turn_off">Turn off</string>
+    <string name="speaker_this_pc">this PC</string>
 </resources>

@@ -37,4 +37,23 @@
     <string name="output_usb">Áudio USB</string>
     <string name="output_bluetooth">Bluetooth</string>
     <string name="output_other">Saída de áudio</string>
+
+    <!-- Modo alto-falante Bluetooth (#612) -->
+    <string name="speaker_section">Alto-falante Bluetooth</string>
+    <string name="speaker_switch">Usar este PC como alto-falante Bluetooth</string>
+    <string name="speaker_summary_off">Toque o som de um celular, tablet ou computador neste PC.</string>
+    <string name="speaker_summary_on">No celular ou computador, abra o Bluetooth e escolha %1$s. Fones conectados a este PC não tocam enquanto isto estiver ligado.</string>
+    <string name="speaker_busy">Reiniciando o Bluetooth…</string>
+    <string name="speaker_tile_label">Alto-falante Bluetooth</string>
+    <string name="speaker_tile_subtitle">Toque pelo celular</string>
+    <string name="speaker_tile_busy">Ligando…</string>
+    <string name="speaker_channel">Alto-falante Bluetooth</string>
+    <string name="speaker_playing_from">Tocando de %1$s</string>
+    <string name="speaker_unknown_device">um aparelho Bluetooth</string>
+    <string name="speaker_previous">Anterior</string>
+    <string name="speaker_play">Tocar</string>
+    <string name="speaker_pause">Pausar</string>
+    <string name="speaker_next">Próxima</string>
+    <string name="speaker_turn_off">Desligar</string>
+    <string name="speaker_this_pc">este PC</string>
 </resources>
