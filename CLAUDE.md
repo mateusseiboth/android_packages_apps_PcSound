@@ -8,6 +8,8 @@
   `LastMediaOutput`). Never call `setPreferredDeviceForStrategy` from here.
 - An app's output is a render mix in the engine's audio policy, only when the output is connected and not in the
   system output's group (`MixPlanner`). Nothing registered while there is no rule.
+- The microphone pick is AudioManager capture preset preferences, applied by `InputEngine` at boot and on every
+  input change; a Bluetooth pick goes to VOICE_COMMUNICATION only. No per-app microphone (README says why).
 - UI text: English in `res/values`, pt-BR in `res/values-pt`; what happened and what to do, no em dash, no
   technical words.
 - Commits: small, one topic, English, no AI attribution lines.

@@ -4,6 +4,9 @@ A small panel that says where the sound goes and how loud each app is:
 
 - **Output**: the output the whole system plays on. Speakers, headphones in the jack, each display with sound
   (HDMI or DisplayPort, by the monitor's name), USB audio and Bluetooth devices.
+- **Microphone**: the input every app records from. "Chosen by Android" or one microphone: built-in,
+  headset, USB microphones and webcams, Bluetooth headsets, HDMI capture inputs. A **Test microphone** button shows
+  its level.
 - **Apps**: every app that is playing, with its volume slider, a mute button (click the app's icon) and the output
   it plays on: "Same as the system" or one output of its own.
 
@@ -11,8 +14,8 @@ Open it from quick settings (the **Sound** tile, added with the tile editor), fr
 and app volume**, or with the intent `org.lineageos.pcsound.action.SOUND_PANEL` (what the status bar and the volume
 dialog can call, see "SystemUI").
 
-Default: nothing changes until the person picks something. The system output is Android's own choice, no app has an
-output of its own, every app plays at 100%.
+Default: nothing changes until the person picks something. The system output and the microphone are Android's own
+choice, no app has an output of its own, every app plays at 100%.
 
 ## How each part works
 
@@ -60,6 +63,36 @@ The panel of each user reaches the engine through `AppOutputProvider` (singleUse
 sees and changes only the apps of their own user. A rule is kept by package and user, so it survives an update of
 the app.
 
+### The microphone
+
+A pick becomes the preferred input of every capture source apps record with
+(`AudioManager.setPreferredDeviceForCapturePreset`): `MIC`, `CAMCORDER`, `VOICE_RECOGNITION`,
+`VOICE_COMMUNICATION`, `UNPROCESSED` and `VOICE_PERFORMANCE`. The audio policy uses the preferred device of a source
+before its own order (`Engine::getDeviceForInputSource`) and keeps the preference while the device is away, so it
+is used again as soon as the microphone is plugged back in. A new microphone plugged in does not take over: the pick
+stays until the person changes it. While the picked microphone is missing, Android's own order applies.
+
+AudioService does not keep these preferences across a restart, so the engine (`InputEngine`, system user,
+persistent) applies the pick again at boot, from `system-input.txt` in its device protected storage, and again
+whenever an input comes or goes. It keeps the type, the address and the device's name: a USB microphone's address is
+its ALSA card ("card=2;device=0"), whose number can change between boots, so a USB pick not found by address is
+found again by type and name (`core/InputChoice.kt`). "Chosen by Android" clears only the preferences the engine set.
+
+A Bluetooth headset's microphone carries sound only while the call link is up, which Android opens for calls and
+meetings. So a Bluetooth pick is given to `VOICE_COMMUNICATION` only (the panel says "Used in calls and meetings");
+the other sources keep Android's choice, instead of recording silence.
+
+The level meter records with `MIC` from the selected microphone (`AudioRecord.setPreferredDevice`), 48 kHz mono,
+and shows the peak of each 50 ms from -60 dB to full scale. It records only while Test is on, so Android's
+microphone indicator shows only then. PcSound runs as the system uid, which holds `RECORD_AUDIO`.
+
+**Per-app microphone: not done.** The audio policy has no render mix for capture (`AudioMix` refuses
+`ROUTE_FLAG_RENDER` for recorders) and no uid affinity for inputs. The only way is a loopback injection: a recorders
+mix matching the app's uid makes its capture read a remote submix, and PcSound records the chosen microphone and
+writes it into that submix for as long as the app records. It works, but it adds latency, breaks the app's echo
+cancellation in calls (the echo reference is not on the submix path), keeps PcSound's microphone indicator on, and
+needs a recorder running in the system user. Left out until someone needs it.
+
 ### App volume and mute
 
 The volume is AudioService's per-app level (frameworks/base, #654, `AudioManager.setPcAppVolume`): a system
@@ -70,9 +103,30 @@ it had (`core/MuteLevel.kt`).
 ### Linux apps
 
 Linux apps in containers play through PcWayland: one Android player per container, all owned by PcWayland's uid. So
-they show as one app, "Linux apps" (PcWayland's label), with one volume and one output for all containers. A volume or an
-output per Linux app needs one Android player per PipeWire stream (or a rule by audio session per container), which
-the pipe sink does not give today.
+they show as one app, "Linux apps" (PcWayland's label), with one volume and one output for all containers, and the
+container's microphone (`android-mic`) records from the system microphone.
+
+For Linux to see every Android output and input as its own device (headphones, USB DAC, each monitor, each
+microphone), PcWayland does not need a routing API from PcSound. An app may route its own tracks: `AudioTrack` and
+`AudioRecord.setPreferredDevice(AudioDeviceInfo)` is public API, and the audio policy honors it (explicit routing).
+What it takes, in PcWayland and pc-containerd (other session):
+
+1. Watch `AudioManager.getDevices` with an `AudioDeviceCallback` (public). For each output, a FIFO pair per
+   container (`<container>.out.<id>`) and a PipeWire pipe sink named after the device; for each input, a pipe source
+   (`<container>.in.<id>`). The sink/source called "Android" stays as today and follows the system output and
+   microphone (no preferred device), so a Linux app that never picks still follows the panel.
+2. One `AudioTrack` per active sink with `setPreferredDevice` to its device, and one `AudioRecord` per active source,
+   started only while the Linux side writes or reads (the idle policy already there). The format of each sink can
+   come from `AudioDeviceInfo.getSampleRates`/`getChannelCounts` (5.1 and 7.1 on a display that takes them).
+3. Then each Linux app picks its device in Linux (pavucontrol, GNOME Settings), and PipeWire mixes per device.
+
+From PcSound, PcWayland only needs the same names the panel shows, so a device reads the same in Linux and in
+Android. That can be a read-only call on `AppOutputProvider` (`list_devices`: id = "type,address", name, direction,
+rates, channels) behind a signature permission, or simply the naming table of `OutputLabels` copied into PcWayland's
+core. Limits that stay: explicit routing follows the same stream rule as the per-app outputs (two devices sharing
+one stream, such as the speaker and the headphones of one card, cannot play two Linux streams at once), and a
+Bluetooth microphone needs the call link (`AudioManager.setCommunicationDevice`, which PcWayland can call while that
+source is open).
 
 ## SystemUI
 
@@ -92,5 +146,9 @@ audio policy behavior in frameworks/av). To verify on a device:
 4. Two monitors with sound (needs frameworks/base `feature-audio-outputs`): both are listed by name; picking the other
    one moves the sound.
 5. App volume and mute, and the volume panel's app sliders showing the same level.
+6. Microphone: pick a USB microphone or webcam, record in any app; `adb shell dumpsys audio` lists it under the
+   preferred devices for capture presets, and `dumpsys media.audio_policy` shows the recording on it. Unplug it:
+   the built-in one records; plug it back: it is used again. Restart: the pick is still there. Test microphone moves
+   the bar when speaking.
 
 Logcat tag `PcSound`.

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HeadsetMic
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
@@ -27,6 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -45,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.lineageos.pcsound.AppRow
+import org.lineageos.pcsound.InputChoiceRow
 import org.lineageos.pcsound.OutputChoice
 import org.lineageos.pcsound.R
 import org.lineageos.pcsound.SoundPanelViewModel
@@ -71,6 +76,22 @@ private val TYPE_ICONS: Map<Int, ImageVector> = mapOf(
 
 private fun findIcon(type: Int): ImageVector =
     TYPE_ICONS[type] ?: GROUP_ICONS[OutputGroup.of(type)] ?: Icons.AutoMirrored.Rounded.VolumeUp
+
+// Microphones: the jack's headset and USB headsets get the headset icon, the rest a microphone, Bluetooth its own.
+private val INPUT_ICONS: Map<Int, ImageVector> = mapOf(
+    3 to Icons.Rounded.HeadsetMic, // TYPE_WIRED_HEADSET
+    22 to Icons.Rounded.HeadsetMic, // TYPE_USB_HEADSET
+    7 to Icons.Rounded.Bluetooth, // TYPE_BLUETOOTH_SCO
+    26 to Icons.Rounded.Bluetooth, // TYPE_BLE_HEADSET
+    9 to Icons.Rounded.Monitor, // TYPE_HDMI
+)
+
+private fun findInputIcon(type: Int): ImageVector = INPUT_ICONS[type] ?: Icons.Rounded.Mic
+
+private val TEST_LABELS: Map<Boolean, Int> = mapOf(
+    false to R.string.input_test,
+    true to R.string.input_test_stop,
+)
 
 private val VOLUME_ICONS: Map<Boolean, ImageVector> = mapOf(
     false to Icons.AutoMirrored.Rounded.VolumeUp,
@@ -102,6 +123,7 @@ fun SoundPanel(viewModel: SoundPanelViewModel, onOpenSettings: () -> Unit) {
         )
         SectionTitle(stringResource(R.string.panel_output))
         outputs.forEach { output -> OutputRow(output) { viewModel.selectOutput(output) } }
+        InputSection(viewModel)
         SectionTitle(stringResource(R.string.panel_apps))
         if (rows.isEmpty()) {
             Text(
@@ -118,6 +140,57 @@ fun SoundPanel(viewModel: SoundPanelViewModel, onOpenSettings: () -> Unit) {
 }
 
 @Composable
+private fun InputSection(viewModel: SoundPanelViewModel) {
+    val inputs by viewModel.inputs.collectAsStateWithLifecycle()
+    val isDefault by viewModel.isInputDefault.collectAsStateWithLifecycle()
+    val isTesting by viewModel.isTesting.collectAsStateWithLifecycle()
+    val level by viewModel.inputLevel.collectAsStateWithLifecycle()
+
+    SectionTitle(stringResource(R.string.panel_input))
+    ChoiceRow(
+        icon = Icons.Rounded.Mic,
+        label = stringResource(R.string.input_android_choice),
+        note = null,
+        isSelected = isDefault,
+        onSelect = { viewModel.selectInput(null) },
+    )
+    inputs.forEach { row -> InputRow(row) { viewModel.selectInput(row) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = viewModel::toggleInputTest) {
+            Text(stringResource(TEST_LABELS.getValue(isTesting)))
+        }
+        LinearProgressIndicator(
+            progress = { level },
+            modifier = Modifier.weight(1f).height(6.dp),
+        )
+    }
+}
+
+@Composable
+private fun InputRow(row: InputChoiceRow, onSelect: () -> Unit) {
+    val note = stringResource(R.string.input_calls_only).takeIf { row.isCallsOnly }
+    ChoiceRow(findInputIcon(row.device.key.type), row.label, note, row.isSelected, onSelect)
+}
+
+@Composable
+private fun ChoiceRow(icon: ImageVector, label: String, note: String?, isSelected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = isSelected, onClick = onSelect)
+        Icon(icon, contentDescription = null)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            note?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(
         text,
@@ -128,17 +201,8 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun OutputRow(output: SystemOutput, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = output.isSelected, onClick = onSelect)
-        Icon(findIcon(output.type), contentDescription = null)
-        Spacer(Modifier.width(12.dp))
-        Text(output.name, style = MaterialTheme.typography.bodyLarge)
-    }
-}
+private fun OutputRow(output: SystemOutput, onSelect: () -> Unit) =
+    ChoiceRow(findIcon(output.type), output.name, null, output.isSelected, onSelect)
 
 @Composable
 private fun VolumeRow(

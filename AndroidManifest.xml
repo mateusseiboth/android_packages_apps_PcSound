@@ -8,6 +8,9 @@
     package="org.lineageos.pcsound"
     android:sharedUserId="android.uid.system">
 
+    <!-- The microphone test in the panel (a level meter while the person presses Test). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".SoundApp"
         android:label="@string/app_name"

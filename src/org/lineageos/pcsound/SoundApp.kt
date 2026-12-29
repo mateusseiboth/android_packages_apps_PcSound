@@ -1,6 +1,7 @@
 package org.lineageos.pcsound
 
 import android.app.Application
+import android.os.Looper
 import android.os.Process
 
 /**
@@ -10,9 +11,11 @@ import android.os.Process
 class SoundApp : Application() {
     lateinit var store: AppOutputStore
     lateinit var engine: RoutingEngine
+    lateinit var inputStore: InputStore
+    lateinit var inputEngine: InputEngine
 
     /** False until onCreate ran: the provider is published before it, and a call may come in that early. */
-    val isReady: Boolean get() = ::engine.isInitialized
+    val isReady: Boolean get() = ::inputEngine.isInitialized
 
     override fun onCreate() {
         super.onCreate()
@@ -22,5 +25,8 @@ class SoundApp : Application() {
         store = AppOutputStore(this)
         engine = RoutingEngine(this, store)
         engine.start()
+        inputStore = InputStore(this)
+        inputEngine = InputEngine(this, inputStore, Looper.getMainLooper())
+        inputEngine.start()
     }
 }

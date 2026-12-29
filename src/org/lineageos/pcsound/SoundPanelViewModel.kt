@@ -11,6 +11,7 @@ import android.media.AudioManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -21,15 +22,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.lineageos.pcsound.core.InputDevice
+import org.lineageos.pcsound.core.InputKinds
 import org.lineageos.pcsound.core.MuteLevel
 import org.lineageos.pcsound.core.OutputGroup
 import org.lineageos.pcsound.core.OutputKey
+import org.lineageos.pcsound.core.RememberedInput
 
 /** A connected output an app can be sent to. */
 data class OutputChoice(val key: OutputKey, val name: String)
@@ -37,15 +44,25 @@ data class OutputChoice(val key: OutputKey, val name: String)
 /** An app's row: its volume and the output it was sent to (null: the system's output). */
 data class AppRow(val app: AppPlayer, val level: MuteLevel, val output: OutputKey?)
 
+/**
+ * A microphone the person can pick. [isCallsOnly]: a Bluetooth headset's microphone, which carries sound in calls
+ * and meetings only.
+ */
+data class InputChoiceRow(val device: InputDevice, val label: String, val isCallsOnly: Boolean, val isSelected: Boolean)
+
 /** The media volume (the PC's single volume, config_single_volume). */
 data class MediaVolume(val value: Int, val max: Int)
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SoundPanelViewModel(application: Application) : AndroidViewModel(application) {
     private val audioManager = application.getSystemService(AudioManager::class.java)
     private val systemOutputs = SystemOutputs(application)
     private val players = AppPlayers(application)
     private val client = AppOutputClient(application.contentResolver)
 
+    private val meter = InputLevelMeter()
+    private val pickedInput = MutableStateFlow<RememberedInput?>(null)
+    private val isTestingState = MutableStateFlow(false)
     private val levels = MutableStateFlow<Map<String, MuteLevel>>(emptyMap())
     private val appOutputs = MutableStateFlow<Map<String, OutputKey>>(emptyMap())
     private val volumeChanges = MutableSharedFlow<Pair<AppPlayer, Int>>(
@@ -56,8 +73,40 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     val outputs: StateFlow<List<SystemOutput>> =
         systemOutputs.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
 
+    private val deviceChanges: Flow<Unit> =
+        observeDeviceChanges().shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), replay = 1)
+
     val choices: StateFlow<List<OutputChoice>> =
-        observeChoices().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+        deviceChanges.map { readChoices() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** The microphones, with the picked one (or none: Android's choice) marked. */
+    val inputs: StateFlow<List<InputChoiceRow>> =
+        combine(deviceChanges.map { InputEngine.findInputs(audioManager) }, pickedInput) { devices, picked ->
+            val selected = picked?.findConnected(devices)
+            devices.map { device ->
+                InputChoiceRow(
+                    device = device,
+                    label = OutputLabels.buildInputName(application, device.key.type, device.name),
+                    isCallsOnly = InputKinds.isCallsOnly(device.key.type),
+                    isSelected = device == selected,
+                )
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    val isInputDefault: StateFlow<Boolean> =
+        pickedInput.map { it == null }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), true)
+
+    val isTesting: StateFlow<Boolean> = isTestingState
+
+    /** The tested microphone's level, 0 to 1, while the test is on. */
+    val inputLevel: StateFlow<Float> =
+        combine(isTestingState, inputs) { testing, rows -> testing to rows.firstOrNull { it.isSelected } }
+            .distinctUntilChanged()
+            .flatMapLatest { (testing, row) ->
+                if (testing) meter.observe(row?.let { findInputInfo(it.device) }) else flowOf(0f)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), 0f)
 
     val mediaVolume: StateFlow<MediaVolume> =
         observeMediaVolume().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), readMediaVolume())
@@ -82,6 +131,7 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         viewModelScope.launch(Dispatchers.IO) { appOutputs.value = client.readOutputs() }
+        viewModelScope.launch(Dispatchers.IO) { pickedInput.value = client.readInput() }
         viewModelScope.launch(Dispatchers.IO) { apps.collect { loadLevels(it) } }
         viewModelScope.launch(Dispatchers.IO) {
             volumeChanges.collect { (app, percent) -> players.saveVolume(app, percent) }
@@ -99,6 +149,15 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
             appOutputs.value = client.setOutput(row.app.packageName, output)
         }
     }
+
+    /** Picks a microphone for the whole device; null goes back to Android's choice. */
+    fun selectInput(row: InputChoiceRow?) {
+        val input = row?.let { RememberedInput(it.device.key, it.device.name) }
+        pickedInput.value = input
+        viewModelScope.launch(Dispatchers.IO) { pickedInput.value = client.setInput(input) }
+    }
+
+    fun toggleInputTest() = isTestingState.update { !it }
 
     fun setMediaVolume(value: Int) = audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
 
@@ -139,20 +198,24 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
         awaitClose { context.unregisterReceiver(receiver) }
     }
 
-    private fun observeChoices(): Flow<List<OutputChoice>> = callbackFlow {
+    private fun observeDeviceChanges(): Flow<Unit> = callbackFlow {
         val callback = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-                trySend(readChoices())
+                trySend(Unit)
             }
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-                trySend(readChoices())
+                trySend(Unit)
             }
         }
         audioManager.registerAudioDeviceCallback(callback, null)
-        trySend(readChoices())
+        trySend(Unit)
         awaitClose { audioManager.unregisterAudioDeviceCallback(callback) }
     }
+
+    private fun findInputInfo(device: InputDevice): AudioDeviceInfo? =
+        audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .firstOrNull { it.type == device.key.type && it.address == device.key.address }
 
     private fun readChoices(): List<OutputChoice> {
         val context = getApplication<Application>()

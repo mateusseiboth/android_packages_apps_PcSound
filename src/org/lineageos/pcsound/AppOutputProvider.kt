@@ -11,6 +11,7 @@ import android.os.UserHandle
 import org.lineageos.pcsound.core.AppOutputRules
 import org.lineageos.pcsound.core.AppRef
 import org.lineageos.pcsound.core.OutputKey
+import org.lineageos.pcsound.core.RememberedInput
 
 /**
  * The sound panel's view of the apps' outputs, for the panel of every user. One instance, in the system user's
@@ -18,6 +19,8 @@ import org.lineageos.pcsound.core.OutputKey
  * changes the apps of its own user.
  *   get_outputs | set_output(package, output: "type,address", empty for "same as the system")
  * Both answer with the caller's apps: packages[] and outputs[] ("type,address").
+ *   get_input | set_input(input: "type<TAB>address<TAB>name", empty for Android's choice)
+ * Both answer with the microphone picked for the whole device: input, or no key for Android's choice.
  */
 class AppOutputProvider : ContentProvider() {
     private val app get() = context!!.applicationContext as SoundApp
@@ -27,9 +30,18 @@ class AppOutputProvider : ContentProvider() {
         METHOD_SET_OUTPUT to ::setOutput,
     )
 
+    private val inputMethods: Map<String, (Bundle?) -> Unit> = mapOf(
+        METHOD_GET_INPUT to { _ -> },
+        METHOD_SET_INPUT to ::setInput,
+    )
+
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val callingUid = Binder.getCallingUid()
         if (UserHandle.getAppId(callingUid) != Process.SYSTEM_UID || !app.isReady) return null
+        inputMethods[method]?.let { change ->
+            change(extras)
+            return buildInputState()
+        }
         val userId = UserHandle.getUserId(callingUid)
         val rules = methods[method]?.invoke(userId, extras) ?: return null
         return buildState(rules, userId)
@@ -42,6 +54,16 @@ class AppOutputProvider : ContentProvider() {
         val rules = app.store.setOutput(AppRef(userId, packageName), output)
         app.engine.requestRebuild()
         return rules
+    }
+
+    // The microphone is one choice for the whole device, like the system output.
+    private fun setInput(extras: Bundle?) {
+        app.inputStore.write(RememberedInput.parse(extras?.getString(KEY_INPUT).orEmpty()))
+        app.inputEngine.requestApply()
+    }
+
+    private fun buildInputState(): Bundle = Bundle().apply {
+        app.inputStore.read()?.let { putString(KEY_INPUT, it.encode()) }
     }
 
     private fun buildState(rules: AppOutputRules, userId: Int): Bundle {
@@ -67,5 +89,8 @@ class AppOutputProvider : ContentProvider() {
         const val KEY_OUTPUT = "output"
         const val KEY_PACKAGES = "packages"
         const val KEY_OUTPUTS = "outputs"
+        const val METHOD_GET_INPUT = "get_input"
+        const val METHOD_SET_INPUT = "set_input"
+        const val KEY_INPUT = "input"
     }
 }

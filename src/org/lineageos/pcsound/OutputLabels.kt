@@ -32,6 +32,32 @@ object OutputLabels {
         AudioDeviceInfo.TYPE_BLE_SPEAKER to R.string.output_bluetooth,
     )
 
+    // Microphones: the built-in one and the jack's have plain names, the others their own or a fallback.
+    private val INPUT_FIXED_NAMES: Map<Int, Int> = mapOf(
+        AudioDeviceInfo.TYPE_BUILTIN_MIC to R.string.input_builtin,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET to R.string.input_headset,
+        AudioDeviceInfo.TYPE_LINE_ANALOG to R.string.input_line,
+        AudioDeviceInfo.TYPE_LINE_DIGITAL to R.string.input_line,
+        AudioDeviceInfo.TYPE_AUX_LINE to R.string.input_line,
+    )
+
+    private val INPUT_FALLBACK_NAMES: Map<Int, Int> = mapOf(
+        AudioDeviceInfo.TYPE_HDMI to R.string.input_hdmi,
+        AudioDeviceInfo.TYPE_HDMI_ARC to R.string.input_hdmi,
+        AudioDeviceInfo.TYPE_HDMI_EARC to R.string.input_hdmi,
+        AudioDeviceInfo.TYPE_USB_DEVICE to R.string.input_usb,
+        AudioDeviceInfo.TYPE_USB_HEADSET to R.string.input_usb,
+        AudioDeviceInfo.TYPE_USB_ACCESSORY to R.string.input_usb,
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO to R.string.output_bluetooth,
+        AudioDeviceInfo.TYPE_BLE_HEADSET to R.string.output_bluetooth,
+    )
+
+    fun buildInputName(context: Context, type: Int, deviceName: CharSequence?): String {
+        INPUT_FIXED_NAMES[type]?.let { return context.getString(it) }
+        if (!deviceName.isNullOrBlank()) return deviceName.toString()
+        return context.getString(INPUT_FALLBACK_NAMES[type] ?: R.string.input_other)
+    }
+
     fun buildName(context: Context, type: Int, deviceName: CharSequence?): String {
         FIXED_NAMES[type]?.let { return context.getString(it) }
         if (!deviceName.isNullOrBlank()) return deviceName.toString()
