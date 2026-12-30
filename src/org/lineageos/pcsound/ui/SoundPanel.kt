@@ -228,7 +228,7 @@ private fun describeSpeaker(state: SpeakerState, name: String): String = when {
 
 @Composable
 private fun InputRow(row: InputChoiceRow, viewModel: SoundPanelViewModel) {
-    val note = stringResource(R.string.input_calls_only).takeIf { row.isCallsOnly }
+    val note = stringResource(R.string.input_call_quality).takeIf { row.isCallLink }
     ChoiceRow(findInputIcon(row.device.key.type), row.label, note, row.isSelected) { viewModel.selectInput(row) }
     row.gainDb?.let { db -> GainRow(db) { viewModel.setInputGain(row, it) } }
 }

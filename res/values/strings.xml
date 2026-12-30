@@ -12,7 +12,7 @@
     <string name="panel_input">Microphone</string>
 
     <string name="input_android_choice">Chosen by Android</string>
-    <string name="input_calls_only">Used in calls and meetings</string>
+    <string name="input_call_quality">Sound drops to call quality while recording</string>
     <string name="input_test">Test microphone</string>
     <string name="input_test_stop">Stop test</string>
     <string name="input_sensitivity">Sensitivity: %1$s</string>

@@ -5,6 +5,7 @@ import android.media.AudioDeviceAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemProperties
@@ -25,6 +26,13 @@ import org.lineageos.pcsound.core.OutputKey
  * Android's own choice (no pick) clears only the preferences this engine set: nothing is touched on a PC where no
  * one picked a microphone.
  *
+ * A Bluetooth headset's microphone (HFP) records only over the call link, and the audio policy takes it, for any
+ * source, only while the communication device is that headset. So while it is the pick, it is connected and some app
+ * records a microphone, the engine makes the headset the communication device (AudioManager.setCommunicationDevice,
+ * privileged as the system uid: it wins whenever no call owns the audio mode). The Bluetooth stack opens the link when
+ * the recording starts on it (SCO managed by audio). Music to that headset plays at call quality meanwhile; when the
+ * last recording stops, the pick changes or the headset goes away, the engine clears it and A2DP comes back.
+ *
  * It also writes the sensitivity of the connected microphones to [GAIN_PROPERTY] for the audio HAL
  * (alsa::InputGain), with their current addresses, at boot and whenever an input comes or goes or a gain changes.
  */
@@ -37,9 +45,11 @@ class InputEngine(
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(looper)
     private var applied: Map<Int, OutputKey> = emptyMap()
+    private var callLink: AudioDeviceInfo? = null
 
     fun start() {
         audioManager.registerAudioDeviceCallback(deviceCallback, handler)
+        audioManager.registerAudioRecordingCallback(recordingCallback, handler)
         requestApply()
     }
 
@@ -49,20 +59,41 @@ class InputEngine(
     }
 
     private val apply = Runnable {
-        applyPlan(InputPlanner.plan(resolveDevice()))
-        applyGains()
+        val connected = findInputs(audioManager)
+        val picked = resolveDevice(connected)
+        applyPlan(InputPlanner.plan(picked))
+        applyCallLink(InputKinds.findCallLinkInput(picked, connected, findRecordingSources())?.let(::findLinkOutput))
+        applyGains(connected)
     }
 
-    private fun applyGains() {
-        val value = MicGainKeys.buildValue(findInputs(audioManager), gainStore.read())
+    private fun applyGains(connected: List<InputDevice>) {
+        val value = MicGainKeys.buildValue(connected, gainStore.read())
         if (SystemProperties.get(GAIN_PROPERTY) == value) return
         SystemProperties.set(GAIN_PROPERTY, value)
         Log.i(TAG, "Microphone sensitivity: $value")
     }
 
-    private fun resolveDevice(): OutputKey? {
+    private fun resolveDevice(connected: List<InputDevice>): OutputKey? {
         val remembered = store.read() ?: return null
-        return remembered.findConnected(findInputs(audioManager))?.key ?: remembered.key
+        return remembered.findConnected(connected)?.key ?: remembered.key
+    }
+
+    private fun findRecordingSources(): List<Int> =
+        audioManager.activeRecordingConfigurations.map { it.clientAudioSource }
+
+    // The headset's call output: the communication device is always an output, the microphone comes with it.
+    private fun findLinkOutput(input: OutputKey): AudioDeviceInfo? =
+        audioManager.availableCommunicationDevices.firstOrNull { it.type == input.type && it.address == input.address }
+
+    private fun applyCallLink(device: AudioDeviceInfo?) {
+        if (device?.id == callLink?.id) return
+        callLink = device
+        Log.i(TAG, "Bluetooth microphone link: ${device?.address ?: "off"}")
+        if (device == null) {
+            audioManager.clearCommunicationDevice()
+            return
+        }
+        if (!audioManager.setCommunicationDevice(device)) Log.w(TAG, "Could not open the link of ${device.address}")
     }
 
     private fun applyPlan(plan: Map<Int, OutputKey>) {
@@ -82,6 +113,10 @@ class InputEngine(
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = requestApply()
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = requestApply()
+    }
+
+    private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) = requestApply()
     }
 
     companion object {
