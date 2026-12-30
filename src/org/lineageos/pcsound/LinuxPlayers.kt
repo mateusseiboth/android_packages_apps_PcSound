@@ -113,7 +113,7 @@ class LinuxPlayers(private val context: Context) {
         Settings.Secure.putInt(context.contentResolver, PER_APP_KEY, if (on) 1 else 0)
     }
 
-    private fun isPerApp() = Settings.Secure.getInt(context.contentResolver, PER_APP_KEY, 0) != 0
+    private fun isPerApp() = Settings.Secure.getInt(context.contentResolver, PER_APP_KEY, 1) != 0
 
     private fun call(method: String, extras: Bundle): Bundle? =
         try {

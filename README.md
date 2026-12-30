@@ -129,7 +129,7 @@ output to `set_output` ("type,address", empty for the system's): PcWayland appli
 - By default each container's default sink is one row, "Linux apps" (PcWayland's label, with the container's name
   when several play), shown while it plays.
 - With "Separate volume for each Linux app" on (the switch under the apps, shown while Linux sound plays; it sets
-  PcWayland's `Settings.Secure pc_linux_audio_per_app`, off by default), each Linux app plays on an Android player of
+  PcWayland's `Settings.Secure pc_linux_audio_per_app`, on by default), each Linux app plays on an Android player of
   its own and has its own row. PcWayland names it after the app's launcher entry (a Flatpak by its app id, which
   PipeWire reads from the sandbox; any other app by its icon name or binary) and gives the entry's id (`shortcuts`);
   the row shows that entry's icon (PcWayland's `content://org.lineageos.pcwayland.apps/icon/<id>`), else
