@@ -26,6 +26,7 @@
     <string name="panel_sound_settings">Configurações de som</string>
 
     <string name="app_mute">Silenciar ou ativar o som de %1$s</string>
+    <string name="linux_per_app">Volume separado para cada app do Linux</string>
     <string name="app_output_label">Toca em: %1$s</string>
     <string name="app_output_system">Igual ao sistema</string>
     <string name="app_output_missing">Desconectado, toca com o sistema</string>

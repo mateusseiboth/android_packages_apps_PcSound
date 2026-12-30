@@ -137,6 +137,7 @@ fun SoundPanel(viewModel: SoundPanelViewModel, onOpenSettings: () -> Unit) {
             )
         }
         rows.forEach { row -> AppVolumeRow(row, choices, viewModel) }
+        LinuxPerAppRow(viewModel)
         SpeakerSection(viewModel)
         TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
             Text(stringResource(R.string.panel_sound_settings))
@@ -168,6 +169,26 @@ private fun InputSection(viewModel: SoundPanelViewModel) {
             progress = { level },
             modifier = Modifier.weight(1f).height(6.dp),
         )
+    }
+}
+
+// PcWayland's per-app players: each Linux app its own row instead of one for all. Shown while Linux sound plays, and
+// while it is on, so it can always be turned off again.
+@Composable
+private fun LinuxPerAppRow(viewModel: SoundPanelViewModel) {
+    val isOn by viewModel.isLinuxPerApp.collectAsStateWithLifecycle()
+    val hasLinux by viewModel.hasLinuxRows.collectAsStateWithLifecycle()
+    if (!isOn && !hasLinux) return
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.linux_per_app),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = isOn, onCheckedChange = viewModel::setLinuxPerApp)
     }
 }
 

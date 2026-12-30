@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import org.lineageos.pcsound.core.InputDevice
 import org.lineageos.pcsound.core.InputKinds
 import org.lineageos.pcsound.core.MicGainKeys
@@ -148,17 +149,21 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     private val linuxPlayers = LinuxPlayers(application)
     private val linux = MutableStateFlow<List<LinuxPlayer>>(emptyList())
     private val linuxIcon: Bitmap? by lazy { players.loadPackageIcon(PCWAYLAND_PACKAGE) }
+    // Launcher entries' icons, read once from PcWayland; an entry without one keeps PcWayland's.
+    private val entryIcons = ConcurrentHashMap<String, Bitmap>()
+    private val entriesWithoutIcon: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val configs: Flow<List<AudioPlaybackConfiguration>> =
         players.observe().shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), replay = 1)
 
-    // The Linux apps whose own player is in the playback list. Their players are left out of the Android apps, so
-    // PcWayland's single "Linux apps" row stays only for the sound that has no player of its own (all of it while
-    // pc_linux_audio_per_app is off).
+    // The Linux apps whose own player is in the playback list, and each container's default sink while it plays: the
+    // sound that has no player of its own (all of it while pc_linux_audio_per_app is off). PcWayland runs as the
+    // system uid, which the Android apps leave out, so these are the only rows the Linux sound has. A default sink
+    // shows only while it plays: a stream moved to its app's own player leaves it paused for a few seconds.
     private val linuxShown: Flow<List<LinuxPlayer>> =
         combine(configs, linux) { list, known ->
-            val active = list.mapTo(HashSet()) { it.playerInterfaceId }
-            known.filter { it.playerId != 0 && it.playerId in active }
+            val states = list.associate { it.playerInterfaceId to it.playerState }
+            known.filter { isShown(it, states[it.playerId]) }
         }.distinctUntilChanged()
 
     private val apps: Flow<List<AppPlayer>> =
@@ -179,6 +184,14 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
         }
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /** Whether each Linux app gets a row of its own (PcWayland's per-app players). */
+    val isLinuxPerApp: StateFlow<Boolean> =
+        linuxPlayers.observePerApp().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), false)
+
+    /** Linux sound is playing: the per-app switch is shown with it. */
+    val hasLinuxRows: StateFlow<Boolean> =
+        linuxShown.map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), false)
 
     /** The Bluetooth speaker switch (#612). */
     val speaker: StateFlow<SpeakerState> = BluetoothSpeaker.state
@@ -205,6 +218,10 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     fun selectOutput(output: SystemOutput) = systemOutputs.select(output.routeId)
 
     fun setSpeaker(on: Boolean) = BluetoothSpeaker.setOn(getApplication<Application>(), on)
+
+    fun setLinuxPerApp(on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { linuxPlayers.setPerApp(on) }
+    }
 
     fun setAppVolume(row: AppRow, percent: Int) = applyLevel(row, row.level.withPercent(percent))
 
@@ -261,14 +278,20 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
         target = AndroidAppTarget(app),
     )
 
-    // A Linux app with a player of its own: PcWayland keeps and applies its volume and output. The container's name
+    private fun isShown(player: LinuxPlayer, state: Int?): Boolean {
+        if (player.playerId == 0 || state == null) return false
+        return !player.isShared || state == AudioPlaybackConfiguration.PLAYER_STATE_STARTED
+    }
+
+    // A Linux app with a player of its own, or a container's default sink: PcWayland keeps and applies its volume and
+    // output. The app's own icon when PcWayland matched it to a launcher entry, else PcWayland's. The container's name
     // is added when Linux apps of more than one container are playing.
     private fun buildLinuxRow(
         player: LinuxPlayer,
         levelById: Map<String, MuteLevel>,
         shown: List<LinuxPlayer>,
     ): AppRow? {
-        val icon = linuxIcon ?: return null
+        val icon = findEntryIcon(player.shortcut) ?: linuxIcon ?: return null
         val id = "linux:${player.key}"
         val hasManyContainers = shown.mapTo(HashSet()) { it.container }.size > 1
         return AppRow(
@@ -279,6 +302,15 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
             output = player.output,
             target = LinuxAppTarget(player.key),
         )
+    }
+
+    // Rows are built again at every volume change: PcWayland is asked once per entry.
+    private fun findEntryIcon(shortcut: String): Bitmap? {
+        if (shortcut.isEmpty() || shortcut in entriesWithoutIcon) return null
+        entryIcons[shortcut]?.let { return it }
+        val icon = linuxPlayers.loadIcon(shortcut) ?: return null.also { entriesWithoutIcon.add(shortcut) }
+        entryIcons[shortcut] = icon
+        return icon
     }
 
     private fun androidId(app: AppPlayer) = "app:${app.packageName}"

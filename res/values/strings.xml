@@ -26,6 +26,7 @@
     <string name="panel_sound_settings">Sound settings</string>
 
     <string name="app_mute">Mute or unmute %1$s</string>
+    <string name="linux_per_app">Separate volume for each Linux app</string>
     <string name="app_output_label">Plays on: %1$s</string>
     <string name="app_output_system">Same as the system</string>
     <string name="app_output_missing">Not connected, plays with the system</string>

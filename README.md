@@ -118,21 +118,22 @@ it had (`core/MuteLevel.kt`).
 
 ### Linux apps
 
-Linux apps in containers play through PcWayland, all their Android players owned by PcWayland's uid. By default
-they show as one app, "Linux apps" (PcWayland's label), with one volume and one output for all of them.
+Linux apps in containers play through PcWayland, all their Android players owned by PcWayland's uid, the system
+uid. Android's per-app volume and the playback list's app rows cannot use it (it is also every system sound's), so
+the panel lists the Linux sound from PcWayland's `LinuxAudioProvider` (`content://org.lineageos.pcwayland.audio`,
+`get_players`, watched through its `/players` URI) and matches each player to the playback list by `player_ids`
+against `AudioPlaybackConfiguration.getPlayerInterfaceId()`. A row's volume and mute go to `set_volume` and its
+output to `set_output` ("type,address", empty for the system's): PcWayland applies them to that track
+(`AudioTrack.setVolume`, `setPreferredDevice`) and keeps them.
 
-With PcWayland's per-app players on (`adb shell settings put secure pc_linux_audio_per_app 1`, off by default),
-each Linux app plays on an Android player of its own, and the panel shows each one as its own row: its name (with
-the container's when apps of more than one container play) and PcWayland's icon. `LinuxPlayers` reads them from
-PcWayland's `LinuxAudioProvider` (`content://org.lineageos.pcwayland.audio`, `get_players`, watched through its
-`/players` URI) and matches them to the playback list by `player_ids` against
-`AudioPlaybackConfiguration.getPlayerInterfaceId()`; those players are left out of the Android apps, so the
-"Linux apps" row only remains for sound that has no player of its own. A Linux row's volume and mute go to
-`set_volume` and its output to `set_output` ("type,address", empty for the system's): PcWayland applies them to
-that app's track (`AudioTrack.setVolume`, `setPreferredDevice`) and keeps them by container and app. Android's
-per-app level and PcSound's render mixes are per uid, so they cannot be used for one Linux app. A level or an
-output set earlier on the "Linux apps" row still applies to all of PcWayland's players under the per-app ones (the
-level multiplies; an explicit output of a Linux app wins over the render mix).
+- By default each container's default sink is one row, "Linux apps" (PcWayland's label, with the container's name
+  when several play), shown while it plays.
+- With "Separate volume for each Linux app" on (the switch under the apps, shown while Linux sound plays; it sets
+  PcWayland's `Settings.Secure pc_linux_audio_per_app`, off by default), each Linux app plays on an Android player of
+  its own and has its own row. PcWayland names it after the app's launcher entry (a Flatpak by its app id, which
+  PipeWire reads from the sandbox; any other app by its icon name or binary) and gives the entry's id (`shortcuts`);
+  the row shows that entry's icon (PcWayland's `content://org.lineageos.pcwayland.apps/icon/<id>`), else
+  PcWayland's. The default sink's row then only shows for sound without a player of its own.
 
 For Linux to see every Android output and input as its own device (headphones, USB DAC, each monitor, each
 microphone), PcWayland does not need a routing API from PcSound. An app may route its own tracks: `AudioTrack` and
@@ -203,8 +204,10 @@ audio policy behavior in frameworks/av). To verify on a device:
 7. Sensitivity: move a microphone's slider during a recording; the level changes at once, without a click.
    `getprop sys.pc.audio.mic_gain` shows it, and `logcat -s AHAL_InputGain` says the sensitivity when the recording
    starts and the range and limiter when it stops. At +24 dB, shouting does not clip.
-8. Linux apps: with `pc_linux_audio_per_app` 1, play sound in two Linux apps; each has its own row, without a
-   "Linux apps" row. Their volume, mute and output apply only to that app. With 0, one "Linux apps" row as before.
+8. Linux apps: play YouTube in Google Chrome installed as a Flatpak: one "Linux apps" row, whose volume and output
+   apply to all Linux sound. Turn on "Separate volume for each Linux app": the row becomes "Google Chrome" with
+   Chrome's icon, and a second Linux app (a distro package, such as Firefox) gets a row of its own. Their volume,
+   mute and output apply only to that app. Turn it off: one "Linux apps" row again.
 9. Bluetooth speaker: turn the switch on (the line under it says "Restarting Bluetooth" for a few seconds, then
    what to do). `getprop bluetooth.profile.a2dp.sink.enabled` says true. Pair from an Android phone, an iPhone, and
    a Windows, macOS or Linux laptop: each lists the PC as a speaker and plays through it; the notification shows

@@ -28,7 +28,8 @@ data class AppPlayer(
  * The volume is AudioService's per-app level (frameworks/base, #654): it scales every player of the app and is kept
  * for the user, so the panel and the volume panel always agree.
  *
- * Linux apps play through one Android player per container, owned by PcWayland, so they show as that one app.
+ * Linux apps play through PcWayland, which runs as the system uid: its players are left out here with every other
+ * system player, and [LinuxPlayers] lists them.
  */
 class AppPlayers(private val context: Context) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
