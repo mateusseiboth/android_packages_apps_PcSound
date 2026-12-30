@@ -66,13 +66,14 @@ data class AppRow(
 )
 
 /**
- * A microphone the person can pick. [isCallsOnly]: a Bluetooth headset's microphone, which carries sound in calls
- * and meetings only. [gainDb]: its sensitivity, null for an input that has none (Bluetooth, HDMI).
+ * A microphone the person can pick. [isCallLink]: a Bluetooth headset's microphone, which records over the call link,
+ * so the headset plays at call quality while it records. [gainDb]: its sensitivity, null for an input that has none
+ * (Bluetooth, HDMI).
  */
 data class InputChoiceRow(
     val device: InputDevice,
     val label: String,
-    val isCallsOnly: Boolean,
+    val isCallLink: Boolean,
     val isSelected: Boolean,
     val gainDb: Int?,
 )
@@ -121,7 +122,7 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
                 InputChoiceRow(
                     device = device,
                     label = OutputLabels.buildInputName(application, device.key.type, device.name),
-                    isCallsOnly = InputKinds.isCallsOnly(device.key.type),
+                    isCallLink = InputKinds.isCallLinkInput(device.key.type),
                     isSelected = device == selected,
                     gainDb = MicGainKeys.findKey(device.key)?.let { levels.findGain(device) },
                 )

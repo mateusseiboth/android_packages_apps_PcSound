@@ -35,7 +35,6 @@ data class RememberedInput(val key: OutputKey, val name: String) {
  */
 object InputKinds {
     private const val TYPE_BLUETOOTH_SCO = 7
-    private const val TYPE_BLE_HEADSET = 26
 
     /** Microphones and inputs a person can pick. Not the telephony, tuner, echo reference or remote submix ones. */
     val INPUT_TYPES: Set<Int> = setOf(
@@ -52,32 +51,42 @@ object InputKinds {
         10, // TYPE_HDMI_ARC
         29, // TYPE_HDMI_EARC
         TYPE_BLUETOOTH_SCO,
-        TYPE_BLE_HEADSET,
+        26, // TYPE_BLE_HEADSET
     )
 
     // Every source apps record with: MIC (most apps), CAMCORDER (video), VOICE_RECOGNITION (voice search,
     // dictation), VOICE_COMMUNICATION (calls and meetings), UNPROCESSED (recorders, tuners), VOICE_PERFORMANCE
     // (karaoke, live). During a call the audio policy maps all of them to VOICE_COMMUNICATION.
-    private const val SOURCE_VOICE_COMMUNICATION = 7
-    private val ALL_SOURCES: List<Int> = listOf(1, 5, 6, SOURCE_VOICE_COMMUNICATION, 9, 10)
+    /** Every source a pick applies to, so a new pick or "Android's choice" clears the others. */
+    val SOURCES: List<Int> = listOf(1, 5, 6, 7, 9, 10)
 
-    // A Bluetooth headset's microphone only carries sound while the call link is up, which Android opens for
-    // calls and meetings. Given to the other sources it would record silence, so a Bluetooth pick is for calls.
-    private val SOURCES_BY_TYPE: Map<Int, List<Int>> = mapOf(
-        TYPE_BLUETOOTH_SCO to listOf(SOURCE_VOICE_COMMUNICATION),
-        TYPE_BLE_HEADSET to listOf(SOURCE_VOICE_COMMUNICATION),
-    )
+    private const val SOURCE_DEFAULT = 0
 
-    /** Every source a pick can touch, so a new pick or "Android's choice" clears the others. */
-    val SOURCES: List<Int> = ALL_SOURCES
+    // DEFAULT is MIC to the audio policy. Not REMOTE_SUBMIX (screen recording) nor the echo reference: they do not
+    // record a microphone.
+    private val MICROPHONE_SOURCES: Set<Int> = (SOURCES + SOURCE_DEFAULT).toSet()
 
-    fun findSources(type: Int): List<Int> = SOURCES_BY_TYPE[type] ?: ALL_SOURCES
+    /**
+     * A Bluetooth headset's microphone (HFP) carries sound only while the call link is up, and the audio policy
+     * records from it only while the communication device is that headset (Engine::isBtScoActive). LE Audio
+     * microphones need nothing of the sort.
+     */
+    fun isCallLinkInput(type: Int): Boolean = type == TYPE_BLUETOOTH_SCO
 
-    fun isCallsOnly(type: Int): Boolean = type in SOURCES_BY_TYPE
+    /**
+     * The input whose call link has to be up now: the picked microphone when it is a Bluetooth headset, connected,
+     * and some app records a microphone. Null otherwise, and then the link is left to Android (calls).
+     */
+    fun findCallLinkInput(picked: OutputKey?, connected: List<InputDevice>, recordingSources: List<Int>): OutputKey? =
+        picked?.takeIf { key ->
+            isCallLinkInput(key.type) &&
+                connected.any { key.matches(it.key) } &&
+                recordingSources.any { it in MICROPHONE_SOURCES }
+        }
 }
 
 /** The preferred device of each capture source: a source missing from the map has no preference. */
 object InputPlanner {
     fun plan(device: OutputKey?): Map<Int, OutputKey> =
-        device?.let { key -> InputKinds.findSources(key.type).associateWith { key } } ?: emptyMap()
+        device?.let { key -> InputKinds.SOURCES.associateWith { key } } ?: emptyMap()
 }
