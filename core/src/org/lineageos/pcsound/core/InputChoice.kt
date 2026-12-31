@@ -85,8 +85,14 @@ object InputKinds {
         }
 }
 
-/** The preferred device of each capture source: a source missing from the map has no preference. */
+/**
+ * The preferred device of each capture source: a source missing from the map has no preference. A Bluetooth
+ * headset's microphone is preferred only while its call link is up (the headset is the communication device):
+ * a stream that starts on it before that makes the Bluetooth stack open a link the headset service turns down.
+ */
 object InputPlanner {
-    fun plan(device: OutputKey?): Map<Int, OutputKey> =
-        device?.let { key -> InputKinds.SOURCES.associateWith { key } } ?: emptyMap()
+    fun plan(device: OutputKey?, isCallLinkUp: Boolean): Map<Int, OutputKey> =
+        device?.takeIf { isCallLinkUp || !InputKinds.isCallLinkInput(it.type) }
+            ?.let { key -> InputKinds.SOURCES.associateWith { key } }
+            ?: emptyMap()
 }

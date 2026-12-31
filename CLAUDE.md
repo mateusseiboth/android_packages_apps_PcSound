@@ -9,8 +9,9 @@
 - An app's output is a render mix in the engine's audio policy, only when the output is connected and not in the
   system output's group (`MixPlanner`). Nothing registered while there is no rule.
 - The microphone pick is AudioManager capture preset preferences, applied by `InputEngine` at boot and on every
-  input change. A Bluetooth headset pick goes to every source like any other, and `InputEngine` makes the headset
-  the communication device while an app records (the policy takes SCO input only then, #663). No per-app microphone
+  input change. A Bluetooth headset pick goes to every source, and `InputEngine` makes the headset the communication
+  device while an app records (the policy takes SCO input only then, #663); the SCO preference is set only after
+  that (`InputPlanner.plan(isCallLinkUp)`), never before. No per-app microphone
   (README says why).
 - Microphone sensitivity: PcSound only writes `sys.pc.audio.mic_gain`; the audio HAL (`alsa::InputGain`) applies
   it. Keys must match the HAL's: "mic", "headset", "usb<card>_<device>" (`MicGainKeys`).

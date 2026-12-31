@@ -81,21 +81,25 @@ whenever an input comes or goes. It keeps the type, the address and the device's
 its ALSA card ("card=2;device=0"), whose number can change between boots, so a USB pick not found by address is
 found again by type and name (`core/InputChoice.kt`). "Chosen by Android" clears only the preferences the engine set.
 
-A Bluetooth headset's microphone is a normal input too (device issue #663): every source prefers it once picked.
-It records only over the headset's call link (HFP), and the audio policy takes it, for any source, only while the
-communication device is that headset (`Engine::getInputDeviceForAttributes` ignores a SCO preference otherwise,
+A Bluetooth headset's microphone is a normal input too (device issue #663): every source prefers it while its link
+is up. It records only over the headset's call link (HFP), and the audio policy takes it, for any source, only while
+the communication device is that headset (`Engine::getInputDeviceForAttributes` ignores a SCO preference otherwise,
 `isBtScoActive`). So while the headset is the pick, it is connected and some app records a microphone (an
 `AudioRecordingCallback`, sources `DEFAULT`, `MIC`, `CAMCORDER`, `VOICE_RECOGNITION`, `VOICE_COMMUNICATION`,
 `UNPROCESSED`, `VOICE_PERFORMANCE`; not screen recording), `InputEngine` makes the headset the communication device
 (`AudioManager.setCommunicationDevice`). As the system uid it is a privileged client: it wins whenever no call owns
-the audio mode, and a call takes over and gives it back. The recording moves to the headset and the Bluetooth stack
-opens the link when the stream starts (SCO managed by audio, HFP software path; device `bluetooth/`). When the last
+the audio mode, and a call takes over and gives it back. Only then does every source prefer the headset: the
+recording starts on the default microphone, moves to the headset, and the Bluetooth stack opens the link when the
+stream starts there (SCO managed by audio, HFP software path; device `bluetooth/`). The order matters: a stream that
+starts on the headset before it is the communication device makes the stack open the link while HeadsetService has
+no virtual call, and it reports the link as failed to the audio service (`isScoAcceptable`). When the last
 recording stops, the pick changes or the headset goes away, the engine clears the communication device and A2DP
 comes back. While the link is up the headset plays at call quality (the audio policy moves media from A2DP to SCO,
 8 or 16 kHz mono, 32 kHz with SWB): the panel says so under the row. LE Audio microphones need no link and are used
 like any other input.
 
-The level meter records with `MIC` from the selected microphone (`AudioRecord.setPreferredDevice`), 48 kHz mono,
+The level meter records with `MIC` from the selected microphone (`AudioRecord.setPreferredDevice`; a Bluetooth
+headset through the `MIC` preference instead, which `InputEngine` sets once the link is up), 48 kHz mono,
 and shows the peak of each 50 ms from -60 dB to full scale. It records only while Test is on, so Android's
 microphone indicator shows only then. PcSound runs as the system uid, which holds `RECORD_AUDIO`.
 

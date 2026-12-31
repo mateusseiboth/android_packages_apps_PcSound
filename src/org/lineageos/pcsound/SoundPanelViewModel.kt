@@ -140,7 +140,10 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
         combine(isTestingState, inputs) { testing, rows -> testing to rows.firstOrNull { it.isSelected } }
             .distinctUntilChanged()
             .flatMapLatest { (testing, row) ->
-                if (testing) meter.observe(row?.let { findInputInfo(it.device) }) else flowOf(0f)
+                // A headset's microphone through the source's preference, not by device: InputEngine opens the
+                // call link first and prefers the headset after it, so the stream never starts on SCO ahead of it.
+                val device = row?.takeUnless { it.isCallLink }?.let { findInputInfo(it.device) }
+                if (testing) meter.observe(device) else flowOf(0f)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), 0f)
 

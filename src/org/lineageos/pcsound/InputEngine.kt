@@ -29,9 +29,12 @@ import org.lineageos.pcsound.core.OutputKey
  * A Bluetooth headset's microphone (HFP) records only over the call link, and the audio policy takes it, for any
  * source, only while the communication device is that headset. So while it is the pick, it is connected and some app
  * records a microphone, the engine makes the headset the communication device (AudioManager.setCommunicationDevice,
- * privileged as the system uid: it wins whenever no call owns the audio mode). The Bluetooth stack opens the link when
- * the recording starts on it (SCO managed by audio). Music to that headset plays at call quality meanwhile; when the
- * last recording stops, the pick changes or the headset goes away, the engine clears it and A2DP comes back.
+ * privileged as the system uid: it wins whenever no call owns the audio mode), and only then prefers the headset's
+ * microphone: the recording starts on the default microphone and moves over, and the Bluetooth stack opens the link
+ * when it starts on the headset (SCO managed by audio). Preferring the headset first started the stream before the
+ * communication device, and the headset service turned the link down. Music to that headset plays at call quality
+ * meanwhile; when the last recording stops, the pick changes or the headset goes away, the engine clears it and A2DP
+ * comes back.
  *
  * It also writes the sensitivity of the connected microphones to [GAIN_PROPERTY] for the audio HAL
  * (alsa::InputGain), with their current addresses, at boot and whenever an input comes or goes or a gain changes.
@@ -61,8 +64,10 @@ class InputEngine(
     private val apply = Runnable {
         val connected = findInputs(audioManager)
         val picked = resolveDevice(connected)
-        applyPlan(InputPlanner.plan(picked))
+        // The link before the preference: a recording sent to the headset's microphone makes the Bluetooth stack
+        // open the link, and the headset service turns it down while no communication device asked for it (#663).
         applyCallLink(InputKinds.findCallLinkInput(picked, connected, findRecordingSources())?.let(::findLinkOutput))
+        applyPlan(InputPlanner.plan(picked, isCallLinkUp = callLink != null))
         applyGains(connected)
     }
 
