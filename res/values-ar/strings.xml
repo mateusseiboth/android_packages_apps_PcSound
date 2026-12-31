@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">الصوت</string>
+    <string name="tile_label">الصوت</string>
+    <string name="settings_title">إخراج الصوت والميكروفون ومستوى صوت التطبيقات</string>
+    <string name="settings_summary">اختر مكان تشغيل الصوت، والميكروفون المستخدم، وارتفاع صوت كل تطبيق</string>
+
+    <string name="panel_title">الصوت</string>
+    <string name="panel_volume">مستوى الصوت</string>
+    <string name="panel_output">الإخراج</string>
+    <string name="panel_apps">التطبيقات</string>
+    <string name="panel_input">الميكروفون</string>
+
+    <string name="input_android_choice">يختاره Android</string>
+    <string name="input_calls_only">يُستخدم في المكالمات والاجتماعات</string>
+    <string name="input_test">اختبار الميكروفون</string>
+    <string name="input_test_stop">إيقاف الاختبار</string>
+    <string name="input_sensitivity">الحساسية: %1$s</string>
+    <string name="input_builtin">ميكروفون مدمج</string>
+    <string name="input_headset">ميكروفون سماعة الرأس</string>
+    <string name="input_line">مدخل خطي</string>
+    <string name="input_hdmi">مدخل HDMI</string>
+    <string name="input_usb">ميكروفون USB</string>
+    <string name="input_other">ميكروفون</string>
+    <string name="panel_no_apps">لا يشغّل أي تطبيق صوتاً الآن.</string>
+    <string name="panel_sound_settings">إعدادات الصوت</string>
+
+    <string name="app_mute">كتم صوت %1$s أو إلغاء كتمه</string>
+    <string name="app_output_label">يُشغَّل على: %1$s</string>
+    <string name="app_output_system">مثل النظام</string>
+    <string name="app_output_missing">غير متصل، يُشغَّل مع النظام</string>
+
+    <string name="output_speakers">مكبرات الصوت</string>
+    <string name="output_headphones">سماعات الرأس</string>
+    <string name="output_line">مخرج خطي</string>
+    <string name="output_display">الشاشة</string>
+    <string name="output_usb">صوت USB</string>
+    <string name="output_bluetooth">البلوتوث</string>
+    <string name="output_other">إخراج الصوت</string>
+
+    <!-- Bluetooth speaker mode (#612) -->
+    <string name="speaker_section">مكبر صوت بلوتوث</string>
+    <string name="speaker_switch">استخدام هذا الحاسوب كمكبر صوت بلوتوث</string>
+    <string name="speaker_summary_off">شغّل صوت هاتف أو جهاز لوحي أو حاسوب على هذا الحاسوب.</string>
+    <string name="speaker_summary_on">على هاتفك أو حاسوبك، افتح البلوتوث واختر %1$s. لا تعمل سماعات الرأس المتصلة بهذا الحاسوب أثناء تشغيل هذا الوضع.</string>
+    <string name="speaker_busy">جارٍ إعادة تشغيل البلوتوث…</string>
+    <string name="speaker_tile_label">مكبر صوت بلوتوث</string>
+    <string name="speaker_tile_subtitle">التشغيل من هاتفك</string>
+    <string name="speaker_tile_busy">جارٍ البدء…</string>
+    <string name="speaker_channel">مكبر صوت بلوتوث</string>
+    <string name="speaker_playing_from">جارٍ التشغيل من %1$s</string>
+    <string name="speaker_unknown_device">جهاز البلوتوث</string>
+    <string name="speaker_previous">السابق</string>
+    <string name="speaker_play">تشغيل</string>
+    <string name="speaker_pause">إيقاف مؤقت</string>
+    <string name="speaker_next">التالي</string>
+    <string name="speaker_turn_off">إيقاف التشغيل</string>
+    <string name="speaker_this_pc">هذا الحاسوب</string>
+</resources>
