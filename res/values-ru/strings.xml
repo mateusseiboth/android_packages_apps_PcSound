@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Звук</string>
+    <string name="tile_label">Звук</string>
+    <string name="settings_title">Вывод звука, микрофон и громкость приложений</string>
+    <string name="settings_summary">Выберите, где воспроизводится звук, какой микрофон использовать и насколько громко звучит каждое приложение</string>
+
+    <string name="panel_title">Звук</string>
+    <string name="panel_volume">Громкость</string>
+    <string name="panel_output">Вывод</string>
+    <string name="panel_apps">Приложения</string>
+    <string name="panel_input">Микрофон</string>
+
+    <string name="input_android_choice">Выбирает Android</string>
+    <string name="input_calls_only">Используется в звонках и встречах</string>
+    <string name="input_test">Проверить микрофон</string>
+    <string name="input_test_stop">Остановить проверку</string>
+    <string name="input_sensitivity">Чувствительность: %1$s</string>
+    <string name="input_builtin">Встроенный микрофон</string>
+    <string name="input_headset">Микрофон гарнитуры</string>
+    <string name="input_line">Линейный вход</string>
+    <string name="input_hdmi">Вход HDMI</string>
+    <string name="input_usb">USB-микрофон</string>
+    <string name="input_other">Микрофон</string>
+    <string name="panel_no_apps">Сейчас ни одно приложение не воспроизводит звук.</string>
+    <string name="panel_sound_settings">Настройки звука</string>
+
+    <string name="app_mute">Отключить или включить звук: %1$s</string>
+    <string name="app_output_label">Воспроизводится на: %1$s</string>
+    <string name="app_output_system">Как в системе</string>
+    <string name="app_output_missing">Не подключено, звук идёт через систему</string>
+
+    <string name="output_speakers">Динамики</string>
+    <string name="output_headphones">Наушники</string>
+    <string name="output_line">Линейный выход</string>
+    <string name="output_display">Дисплей</string>
+    <string name="output_usb">USB-аудио</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_other">Аудиовыход</string>
+
+    <!-- Bluetooth speaker mode (#612) -->
+    <string name="speaker_section">Bluetooth-колонка</string>
+    <string name="speaker_switch">Использовать этот ПК как Bluetooth-колонку</string>
+    <string name="speaker_summary_off">Воспроизводить звук с телефона, планшета или компьютера на этом ПК.</string>
+    <string name="speaker_summary_on">На телефоне или компьютере откройте Bluetooth и выберите %1$s. Пока это включено, наушники, подключённые к этому ПК, не воспроизводят звук.</string>
+    <string name="speaker_busy">Перезапуск Bluetooth…</string>
+    <string name="speaker_tile_label">Bluetooth-колонка</string>
+    <string name="speaker_tile_subtitle">Воспроизведение с телефона</string>
+    <string name="speaker_tile_busy">Запуск…</string>
+    <string name="speaker_channel">Bluetooth-колонка</string>
+    <string name="speaker_playing_from">Воспроизведение с %1$s</string>
+    <string name="speaker_unknown_device">Bluetooth-устройства</string>
+    <string name="speaker_previous">Предыдущий</string>
+    <string name="speaker_play">Воспроизвести</string>
+    <string name="speaker_pause">Пауза</string>
+    <string name="speaker_next">Следующий</string>
+    <string name="speaker_turn_off">Выключить</string>
+    <string name="speaker_this_pc">этот ПК</string>
+</resources>
