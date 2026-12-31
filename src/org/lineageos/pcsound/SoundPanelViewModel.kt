@@ -196,6 +196,9 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     /** The Bluetooth speaker switch (#612). */
     val speaker: StateFlow<SpeakerState> = BluetoothSpeaker.state
 
+    /** "Keep on after restart" under the Bluetooth speaker switch, off by default. */
+    val isSpeakerKept: StateFlow<Boolean> = BluetoothSpeaker.kept
+
     /** The PC's Bluetooth name, the one phones and computers list; null while Bluetooth has none. */
     val bluetoothName: String?
         get() = getApplication<Application>().getSystemService(BluetoothManager::class.java)?.adapter?.name
@@ -218,6 +221,8 @@ class SoundPanelViewModel(application: Application) : AndroidViewModel(applicati
     fun selectOutput(output: SystemOutput) = systemOutputs.select(output.routeId)
 
     fun setSpeaker(on: Boolean) = BluetoothSpeaker.setOn(getApplication<Application>(), on)
+
+    fun setSpeakerKept(on: Boolean) = BluetoothSpeaker.setKept(on)
 
     fun setLinuxPerApp(on: Boolean) {
         viewModelScope.launch(Dispatchers.IO) { linuxPlayers.setPerApp(on) }

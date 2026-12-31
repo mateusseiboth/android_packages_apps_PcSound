@@ -44,6 +44,7 @@
     <string name="speaker_summary_off">Воспроизводить звук с телефона, планшета или компьютера на этом ПК.</string>
     <string name="speaker_summary_on">На телефоне или компьютере откройте Bluetooth и выберите %1$s. Пока это включено, наушники, подключённые к этому ПК, не воспроизводят звук.</string>
     <string name="speaker_busy">Перезапуск Bluetooth…</string>
+    <string name="speaker_keep">Не выключать после перезагрузки</string>
     <string name="speaker_tile_label">Bluetooth-колонка</string>
     <string name="speaker_tile_subtitle">Воспроизведение с телефона</string>
     <string name="speaker_tile_busy">Запуск…</string>

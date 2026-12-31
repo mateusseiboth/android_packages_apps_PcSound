@@ -23,12 +23,17 @@ data class SpeakerState(val isOn: Boolean, val isBusy: Boolean)
  * The device's pc-bt-speaker.rc swaps A2DP source and AVRCP target for A2DP sink and AVRCP controller when
  * [MODE_PROP] is 1 and back when it is 0. The stack reads those properties when the Bluetooth process starts,
  * and the process is killed at every Bluetooth off, so the switch sets the property, waits for init to apply it
- * and restarts Bluetooth. [MODE_PROP] is not persistent: the mode is off after every restart of the PC.
+ * and restarts Bluetooth. [MODE_PROP] is not persistent: the mode is off after every restart of the PC, unless
+ * the person turns on [kept] ("Keep on after restart", off by default). Then [AT_BOOT_PROP] follows the mode, and
+ * pc-bt-speaker.rc sets [MODE_PROP] from it when init loads the persistent properties, before system_server starts
+ * Bluetooth, so the stack starts as a speaker without a restart.
  */
 object BluetoothSpeaker {
     private const val MODE_PROP = "sys.pc.bt.speaker"
     private const val SINK_PROP = "bluetooth.profile.a2dp.sink.enabled"
     private const val SOURCE_PROP = "bluetooth.profile.a2dp.source.enabled"
+    private const val KEEP_PROP = "persist.sys.pc.bt.speaker_keep"
+    private const val AT_BOOT_PROP = "persist.sys.pc.bt.speaker_at_boot"
     private const val POLL_MS = 200L
     private const val PROPS_TIMEOUT_MS = 3_000L
     private const val STATE_TIMEOUT_MS = 15_000L
@@ -42,15 +47,27 @@ object BluetoothSpeaker {
 
     val state: StateFlow<SpeakerState> = stateFlow
 
+    private val keptFlow = MutableStateFlow(readKept())
+
+    /** "Keep on after restart": the mode comes back on at the next start when it was on. */
+    val kept: StateFlow<Boolean> = keptFlow
+
     fun isOn(): Boolean = readMode()
 
     /** Re-reads the property: another process (the tile or the panel of another user) may have changed it. */
     fun refresh() {
+        keptFlow.value = readKept()
         if (stateFlow.value.isBusy) return
         stateFlow.value = SpeakerState(isOn = readMode(), isBusy = false)
     }
 
     fun toggle(context: Context) = setOn(context, !readMode())
+
+    fun setKept(on: Boolean) {
+        SystemProperties.set(KEEP_PROP, MODE_VALUES.getValue(on))
+        saveAtBoot(on && readMode())
+        keptFlow.value = readKept()
+    }
 
     fun setOn(context: Context, on: Boolean) {
         if (stateFlow.value.isBusy) return
@@ -66,6 +83,7 @@ object BluetoothSpeaker {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         val wasOff = adapter.state == BluetoothAdapter.STATE_OFF
         SystemProperties.set(MODE_PROP, MODE_VALUES.getValue(on))
+        saveAtBoot(on && readKept())
         awaitProfiles(on)
         // Turning the mode off with Bluetooth off: the next start reads the restored properties.
         if (wasOff && !on) return
@@ -102,5 +120,10 @@ object BluetoothSpeaker {
         }
     }
 
+    // Only "1" brings the mode back at boot (pc-bt-speaker.rc): written 0 whenever the mode or the option is off.
+    private fun saveAtBoot(on: Boolean) = SystemProperties.set(AT_BOOT_PROP, MODE_VALUES.getValue(on))
+
     private fun readMode(): Boolean = SystemProperties.get(MODE_PROP) == MODE_VALUES.getValue(true)
+
+    private fun readKept(): Boolean = SystemProperties.get(KEEP_PROP) == MODE_VALUES.getValue(true)
 }

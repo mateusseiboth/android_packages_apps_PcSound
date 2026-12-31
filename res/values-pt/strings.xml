@@ -45,6 +45,7 @@
     <string name="speaker_summary_off">Toque o som de um celular, tablet ou computador neste PC.</string>
     <string name="speaker_summary_on">No celular ou computador, abra o Bluetooth e escolha %1$s. Fones conectados a este PC não tocam enquanto isto estiver ligado.</string>
     <string name="speaker_busy">Reiniciando o Bluetooth…</string>
+    <string name="speaker_keep">Manter ligado ao reiniciar</string>
     <string name="speaker_tile_label">Alto-falante Bluetooth</string>
     <string name="speaker_tile_subtitle">Toque pelo celular</string>
     <string name="speaker_tile_busy">Ligando…</string>

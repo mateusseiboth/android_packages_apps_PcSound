@@ -11,7 +11,8 @@ A small panel that says where the sound goes and how loud each app is:
   it plays on: "Same as the system" or one output of its own.
 - **Bluetooth speaker**: one switch that makes the PC a Bluetooth speaker. A phone, tablet or computer pairs with
   it and plays its sound through the PC, with the track and previous, play or pause and next in a notification.
-  Also a **Bluetooth speaker** tile in quick settings. Off by default and after every restart.
+  Also a **Bluetooth speaker** tile in quick settings. Off by default and after every restart, unless **Keep on
+  after restart** (under the switch, off by default) is on.
 
 Open it from quick settings (the **Sound** tile, added with the tile editor), from **Settings > Sound > Sound output
 and app volume**, or with the intent `org.lineageos.pcsound.action.SOUND_PANEL` (what the status bar and the volume
@@ -166,9 +167,16 @@ loudspeaker (36,4,20); off restores the values of device.mk. The stack reads tho
 starts, and the process is killed at every Bluetooth off, so a restart is enough. When it is turned on, the PC stays
 visible for 5 minutes; a device that paired once reconnects without that.
 
+**Keep on after restart** (off by default) sets `persist.sys.pc.bt.speaker_keep`; while it is on, every change of
+the mode writes `persist.sys.pc.bt.speaker_at_boot` (1 only while the mode is on, 0 otherwise). The rc sets
+`sys.pc.bt.speaker` to 1 when that property is 1, which happens when init loads the persistent properties at boot,
+before system_server starts Bluetooth: the stack starts as a speaker, with no restart and no visible window.
+
 The stack itself plays the sound: it decodes SBC or AAC (`btif_a2dp_sink`) and plays it through AAudio in the
 Bluetooth process (`btif_avrcp_audio_track`), on the system output picked above, at the media volume. It takes
-media focus (`A2dpSinkStreamHandler`), so a local player pauses. The AVRCP controller publishes a media session
+media focus (`A2dpSinkStreamHandler`), so a local player pauses: the device's `PcBluetoothOverlay` sets
+`a2dp_sink_automatically_request_audio_focus`, without which AVRCP Controller paused the phone at every play and the
+sink dropped the audio (the first report on #612). The AVRCP controller publishes a media session
 (`BluetoothMediaBrowserService`); `SpeakerNotifier` (system user's process, where that session lives) finds it and
 posts "Playing from <device>" for every user, with the session attached (the shade's media player) and previous,
 play or pause, next and Turn off.
@@ -213,5 +221,7 @@ audio policy behavior in frameworks/av). To verify on a device:
    a Windows, macOS or Linux laptop: each lists the PC as a speaker and plays through it; the notification shows
    the device and the track, and its buttons work. Turn it off: Bluetooth restarts and headphones paired to the PC
    play again. `adb logcat -s A2dpSinkService A2dpSinkStreamHandler BluetoothMediaBrowserService` on problems.
+   With the mode on, turn on "Keep on after restart" and restart the PC: the switch is on and the phone reconnects
+   and plays. Turn the mode off and restart: it stays off. Turn the option off: the mode is off after a restart.
 
 Logcat tag `PcSound`.

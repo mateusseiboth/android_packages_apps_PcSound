@@ -192,10 +192,12 @@ private fun LinuxPerAppRow(viewModel: SoundPanelViewModel) {
     }
 }
 
-// Bluetooth speaker mode (#612): one switch; the line under it says what to do on the phone or computer.
+// Bluetooth speaker mode (#612): one switch; the line under it says what to do on the phone or computer, and a
+// second switch keeps the mode on after a restart (off by default: the mode turns off at every start).
 @Composable
 private fun SpeakerSection(viewModel: SoundPanelViewModel) {
     val speaker by viewModel.speaker.collectAsStateWithLifecycle()
+    val isKept by viewModel.isSpeakerKept.collectAsStateWithLifecycle()
     val name = viewModel.bluetoothName ?: stringResource(R.string.speaker_this_pc)
 
     SectionTitle(stringResource(R.string.speaker_section))
@@ -217,6 +219,17 @@ private fun SpeakerSection(viewModel: SoundPanelViewModel) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.speaker_keep),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = isKept, onCheckedChange = viewModel::setSpeakerKept)
+    }
 }
 
 @Composable
