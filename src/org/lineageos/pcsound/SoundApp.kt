@@ -15,6 +15,7 @@ class SoundApp : Application() {
     lateinit var gainStore: MicGainStore
     lateinit var inputEngine: InputEngine
     lateinit var speakerNotifier: SpeakerNotifier
+    lateinit var recorderSwitch: RecorderSwitch
 
     /** False until onCreate ran: the provider is published before it, and a call may come in that early. */
     val isReady: Boolean get() = ::inputEngine.isInitialized
@@ -34,5 +35,8 @@ class SoundApp : Application() {
         // The Bluetooth stack and its media session live in the system user: the speaker notification too.
         speakerNotifier = SpeakerNotifier(this)
         speakerNotifier.start()
+        // Follows every user's installs from here, the one process that runs for all of them (#777).
+        recorderSwitch = RecorderSwitch(this)
+        recorderSwitch.start()
     }
 }

@@ -13,6 +13,8 @@ A small panel that says where the sound goes and how loud each app is:
   it and plays its sound through the PC, with the track and previous, play or pause and next in a notification.
   Also a **Bluetooth speaker** tile in quick settings. Off by default and after every restart, unless **Keep on
   after restart** (under the switch, off by default) is on.
+- **One recorder in the launcher**: a person who installs Google Recorder from the Play Store stops seeing the
+  LineageOS Recorder in their launcher; it comes back when Google Recorder is removed (device issue #777).
 
 Open it from quick settings (the **Sound** tile, added with the tile editor), from **Settings > Sound > Sound output
 and app volume**, or with the intent `org.lineageos.pcsound.action.SOUND_PANEL` (what the status bar and the volume
@@ -201,6 +203,21 @@ another PC) could then connect in either direction. With the swap, every device 
 While the mode is on, headphones and speakers paired to the PC do not play; they come back when it is turned off.
 Calls (HFP hands-free) are not part of the mode.
 
+### One recorder in the launcher
+
+Requested in device issue #777. Google Recorder (`com.google.android.apps.recorder`) crashes as a system app, so it
+is not bundled: people install it from the Play Store, and the LineageOS Recorder (`org.lineageos.recorder`) stays
+on the system so recording works before sign-in. `RecorderSwitch`, in the system user's process (the one process
+that runs for every user), disables the LineageOS Recorder's launcher activity for a user while Google Recorder is
+installed and enabled for that user, and puts it back to the manifest default when Google's is removed or turned
+off (`PackageManager.setComponentEnabledSetting`, `DONT_KILL_APP`). Only the launcher entry goes: the app, its
+recordings and the other users' entries stay. It listens to `PACKAGE_ADDED`, `REMOVED`, `REPLACED` and `CHANGED`
+of the two packages for all users, checks every user at start and each user at `USER_UNLOCKED`, and does nothing
+when the LineageOS Recorder is not installed for the user. It only hides ours when the system declares
+`com.google.android.desktop.recorder` (the google-apps edition and add-on, `editions/pc-google-apps.xml` in the
+device tree): without it Google Recorder refuses to start and the person would have no recorder. The rule is in
+`core/RecorderChoice`. PcSound runs as the system uid, so no permission was added.
+
 ## SystemUI
 
 SystemUI is not changed here. The proposal for the status bar's sound icon and the volume dialog to open this panel is
@@ -237,5 +254,11 @@ audio policy behavior in frameworks/av). To verify on a device:
    play again. `adb logcat -s A2dpSinkService A2dpSinkStreamHandler BluetoothMediaBrowserService` on problems.
    With the mode on, turn on "Keep on after restart" and restart the PC: the switch is on and the phone reconnects
    and plays. Turn the mode off and restart: it stays off. Turn the option off: the mode is off after a restart.
+10. One recorder (google-apps edition or add-on): `adb install --user 10` an APK with the package
+    `com.google.android.apps.recorder` (a dummy is enough). The LineageOS Recorder leaves user 10's launcher and
+    `logcat -s PcSound` says "LineageOS Recorder hidden for user 10";
+    `adb shell pm query-activities --user 10 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`
+    no longer lists `org.lineageos.recorder`. Another user still has it. `adb uninstall --user 10
+    com.google.android.apps.recorder`: the icon comes back ("shown for user 10"). Install it, restart: still hidden.
 
 Logcat tag `PcSound`.
